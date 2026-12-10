@@ -1,8 +1,36 @@
+import type { CustomModel } from '../proxy';
+export declare const museFamilyId = "custom-opencode-go-muse-ember-1-1-free";
+declare const museLevels: {
+    readonly low: "Low";
+    readonly medium: "Medium";
+    readonly high: "High";
+    readonly xhigh: "Extra High";
+    readonly max: "Max";
+};
+type MuseEffort = keyof typeof museLevels;
+declare const effortSuffix: unique symbol;
 export interface CatalogIdentity {
     name: string;
     externalModelName?: string;
     displayName?: string;
+    provider?: string;
+    apiFormat?: string;
+    [effortSuffix]?: MuseEffort;
 }
+export declare function musePickerEffort(model: CatalogIdentity): MuseEffort | undefined;
+export declare function expandMusePicker(models: CustomModel[], savedNames: Set<string>): CustomModel[];
+/** Cloud Code ModelDetails.iconDetails: the native picker renders it beside the row label. */
+export declare function catalogIconDetails(model: CatalogIdentity): {
+    uri: string;
+} | undefined;
+export declare function musePickerGroup(models: CustomModel[], published: Set<string>): {
+    displayName: string;
+    defaultThinkingSuffix: string;
+    supportedThinkingLevels: {
+        thinkingSuffix: string;
+        thinkingDisplayName: "Low" | "Medium" | "High" | "Extra High" | "Max";
+    }[];
+};
 export declare function legacyModelSlug(model: CatalogIdentity): string;
 /** An always-available routing alias tied to the saved model, including its effort settings. */
 export declare function localModelSlug(model: CatalogIdentity): string;
@@ -31,4 +59,5 @@ export declare function mergeOrchestratorModelRoles(upstream: unknown, roles: Or
 };
 /** Preserve native metadata while advertising only configured custom models in every response shape. */
 export declare function mergeCloudCodeCatalog(upstream: unknown, entries: CatalogEntry[]): Record<string, unknown>;
+export {};
 //# sourceMappingURL=modelCatalog.d.ts.map

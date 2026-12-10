@@ -1,5 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.museFamilyId = void 0;
+exports.musePickerEffort = musePickerEffort;
+exports.expandMusePicker = expandMusePicker;
+exports.catalogIconDetails = catalogIconDetails;
+exports.musePickerGroup = musePickerGroup;
 exports.legacyModelSlug = legacyModelSlug;
 exports.localModelSlug = localModelSlug;
 exports.catalogModelSlug = catalogModelSlug;
@@ -9,6 +14,60 @@ exports.catalogDisplayNames = catalogDisplayNames;
 exports.mergeOrchestratorModelRoles = mergeOrchestratorModelRoles;
 exports.mergeCloudCodeCatalog = mergeCloudCodeCatalog;
 const node_crypto_1 = require("node:crypto");
+const museName = 'models/opencode-go/muse-ember-1.1-free';
+exports.museFamilyId = 'custom-opencode-go-muse-ember-1-1-free';
+const museLevels = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max' };
+const effortSuffix = Symbol('pickerEffort');
+function musePickerEffort(model) {
+    if (model.provider !== 'opencode-go' || model.externalModelName !== 'muse-ember-1.1-free' ||
+        model.apiFormat !== 'responses')
+        return undefined;
+    return model.name === museName ? 'max' : model[effortSuffix];
+}
+// Publish one option per native suffix while keeping credentials and model settings in one saved entry.
+function expandMusePicker(models, savedNames) {
+    return models.flatMap(model => {
+        if (musePickerEffort(model) !== 'max')
+            return [model];
+        const variants = [];
+        for (const level of Object.keys(museLevels)) {
+            const name = level === 'max' ? model.name : `${model.name}/thinking/${level}`;
+            if (level !== 'max' && savedNames.has(name))
+                continue;
+            const option = { ...model, name, reasoningEffort: level, [effortSuffix]: level,
+                displayName: `${model.displayName} (${level})` };
+            variants.push(option);
+        }
+        return variants;
+    });
+}
+// Muse is Meta's model; this is the Meta mark (opencode's provider sprite) in Meta blue, legible on both themes.
+const museIconUri = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 34 34"><path fill="#0081FB" d="M27.1942 9.03509C24.4881 ' +
+    '9.03509 22.3726 11.0731 20.4574 13.6623C17.8258 10.3114 15.6255 9.03509 12.9925 9.03509C7.62404 9.03509 3.51001 ' +
+    '16.0234 3.51001 23.4181C3.51001 28.0453 5.74831 30.9649 9.49831 30.9649C12.1971 30.9649 14.1387 29.693 17.5904 ' +
+    '23.6594C17.5904 23.6594 19.029 21.1199 20.0173 19.3699C20.3643 19.9293 20.7298 20.5327 21.1138 21.1798L22.7322 ' +
+    '23.902C25.8843 29.1769 27.6416 30.9649 30.8229 30.9649C34.4778 30.9649 36.51 28.0058 36.51 23.2822C36.51 15.538 ' +
+    '32.3039 9.03509 27.1942 9.03509ZM14.9574 22.0263C12.1606 26.4123 11.1928 27.3962 9.63574 27.3962C8.03194 27.3962 ' +
+    '7.07872 25.9883 7.07872 23.4781C7.07872 18.1096 9.75562 12.6199 12.9471 12.6199C14.6752 12.6199 16.1197 13.617 ' +
+    '18.3316 16.7836C16.2308 20.0058 14.9574 22.0263 14.9574 22.0263ZM25.5202 21.4751L23.5831 18.2456C23.0969 17.4514 ' +
+    '22.5938 16.6676 22.0743 15.8947C23.8185 13.2032 25.2556 11.8611 26.9676 11.8611C30.5202 11.8611 33.3638 17.095 ' +
+    '33.3638 23.5219C33.3638 25.9722 32.5612 27.3947 30.8989 27.3947C29.3053 27.3947 28.5451 26.3421 25.5188 21.4737"/></svg>').toString('base64');
+/** Cloud Code ModelDetails.iconDetails: the native picker renders it beside the row label. */
+function catalogIconDetails(model) {
+    return /^muse-/i.test(model.externalModelName || '') ? { uri: museIconUri } : undefined;
+}
+function musePickerGroup(models, published) {
+    const base = models.find(model => model.name === museName && musePickerEffort(model) === 'max');
+    if (!base || !published.has(exports.museFamilyId + '-max'))
+        return undefined;
+    return {
+        displayName: base.displayName.replace(/ \(max\)$/, ''),
+        defaultThinkingSuffix: 'max',
+        supportedThinkingLevels: Object.entries(museLevels)
+            .filter(([level]) => published.has(`${exports.museFamilyId}-${level}`))
+            .map(([thinkingSuffix, thinkingDisplayName]) => ({ thinkingSuffix, thinkingDisplayName })),
+    };
+}
 const slugPart = (value) => value
     .replace(/^models\//, '')
     .replace(/[^a-zA-Z0-9]+/g, '-')
@@ -22,6 +81,9 @@ function localModelSlug(model) {
     return `custom-${slugPart(model.name)}-${(0, node_crypto_1.createHash)('sha256').update(model.name).digest('hex').slice(0, 12)}`;
 }
 function catalogModelSlug(model, models) {
+    const effort = musePickerEffort(model);
+    if (effort)
+        return `${exports.museFamilyId}-${effort}`;
     const legacy = legacyModelSlug(model);
     return models.filter((item) => legacyModelSlug(item) === legacy).length === 1 &&
         !models.some((item) => item.name !== model.name && localModelSlug(item) === legacy)

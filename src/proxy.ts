@@ -137,6 +137,12 @@ import { CloudCodeRouting } from './proxy/cloudCodeRouting';
 import {
   catalogModelSlug,
   catalogDisplayNames,
+  catalogIconDetails,
+  expandMusePicker,
+  museFamilyId,
+  musePickerGroup,
+  musePickerEffort,
+  legacyModelSlug,
   fallbackModelDisplayName,
   localModelSlug,
   mergeCloudCodeCatalog,
@@ -233,6 +239,10 @@ function matchCustomModel(models: CustomModel[], ...selectors: unknown[]): Custo
         localModelSlug(model) === selector.replace(/^models\//, ''),
     );
     if (named) return named;
+    // Existing conversations may still hold the single-model catalog ID from before grouping.
+    const oldMuse = models.find(model => musePickerEffort(model) === 'max' &&
+      legacyModelSlug(model) === selector.replace(/^models\//, ''));
+    if (oldMuse) return oldMuse;
   }
   return models.find((model) => {
     const identity = identities.get(model.name);
@@ -252,7 +262,7 @@ function customCloudCodeCatalog(upstream: unknown = {}): Record<string, unknown>
   const models = loadCustomModels();
   const identities = modelIdentities(models, upstream);
   const labels = catalogDisplayNames(models, upstream);
-  return mergeCloudCodeCatalog(
+  const catalog = mergeCloudCodeCatalog(
     upstream,
     models
       .filter((model) => identities.get(model.name)?.placeholderId)
@@ -263,6 +273,7 @@ function customCloudCodeCatalog(upstream: unknown = {}): Record<string, unknown>
         const nativeCap = nativeCatalogCapabilities(model);
         const modelExperiments = nativeModelExperiments(model);
         const capabilities = getAdvertisedModelCapabilities(model);
+        const iconDetails = catalogIconDetails(model);
         return {
           slug,
           mapEntry: {
@@ -279,6 +290,7 @@ function customCloudCodeCatalog(upstream: unknown = {}): Record<string, unknown>
             // Use its per-model checkpoint configuration so the selected custom
             // model receives the native summary request and its effort override.
             ...(modelExperiments ? { modelExperiments } : {}),
+            ...(iconDetails ? { iconDetails } : {}),
           },
           listEntry: {
             name: 'models/' + slug,
@@ -293,6 +305,12 @@ function customCloudCodeCatalog(upstream: unknown = {}): Record<string, unknown>
         };
       }),
   );
+  const group = musePickerGroup(models, new Set(models.flatMap(model => {
+    const id = identities.get(model.name);
+    return id?.placeholderId ? [id.catalogId] : [];
+  })));
+  if (group) catalog.groupedModels = { ...(catalog.groupedModels as object), [museFamilyId]: group };
+  return catalog;
 }
 
 function getAdvertisedModelCapabilities(model: CustomModel) {
@@ -501,7 +519,7 @@ export function loadCustomModels(): CustomModel[] {
       );
     }
 
-    return validModels;
+    return expandMusePicker(validModels, new Set(models.map(model => model.name)));
   } catch (e) {
     log.error('[Proxy] Failed to parse custom_models.json', e);
     return [];

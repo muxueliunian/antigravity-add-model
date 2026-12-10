@@ -341,6 +341,58 @@ describe('IDE Cloud Code catalog and picker groups', () => {
     expect(custom.every((entry) => entry.model !== native.native.model)).toBe(true);
   });
 
+  it('publishes one Muse family and forwards each native selection as Responses reasoning.effort', async () => {
+    const requests: { model: string; reasoning: { effort: string } }[] = [];
+    const upstream = http.createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      requests.push(JSON.parse(Buffer.concat(chunks).toString()));
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'OK' }] }] }));
+    });
+    await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
+    const localUrl = (server: http.Server) => `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    let proxy: http.Server | undefined;
+    try {
+      const model = { name: 'models/opencode-go/muse-ember-1.1-free', externalModelName: 'muse-ember-1.1-free',
+        displayName: 'Muse Ember 1.1 Free', description: '', provider: 'opencode-go', apiFormat: 'responses',
+        apiKey: '', apiUrl: localUrl(upstream) + '/v1', maxRetries: 0, reasoningEffort: 'max' };
+      const existing = { displayName: 'Native' };
+      const catalog = requestModels('/v1internal:fetchAvailableModels', { groupedModels: { existing } },
+        undefined, {}, { models: [model], captureHandler: handler => { proxy = http.createServer(handler); } });
+      const family = modelCatalog.museFamilyId;
+      const levels = ['low', 'medium', 'high', 'xhigh', 'max'];
+      expect(catalog.groupedModels.existing).toEqual(existing);
+      expect(catalog.groupedModels[family]).toMatchObject({ displayName: model.displayName, defaultThinkingSuffix: 'max' });
+      expect(catalog.groupedModels[family].supportedThinkingLevels.map((level: { thinkingSuffix: string }) => level.thinkingSuffix)).toEqual(levels);
+      expect(sortedIds(catalog)).toEqual(levels.map(level => family + '-' + level));
+      const icon = Buffer.from(String(catalog.models[family + '-max'].iconDetails?.uri).replace(
+        /^data:image\/svg\+xml;base64,/, ''), 'base64').toString();
+      expect(icon).toMatch(/^<svg [^>]*>.*<\/svg>$/);
+      for (const level of levels) {
+        expect(catalog.models[family + '-' + level].iconDetails).toEqual(catalog.models[family + '-max'].iconDetails);
+      }
+      expect(modelCatalog.catalogIconDetails({ name: 'models/x', externalModelName: 'gpt-5' })).toBeUndefined();
+      await new Promise<void>(resolve => proxy!.listen(0, '127.0.0.1', resolve));
+      for (const level of levels) {
+        const id = family + '-' + level;
+        const response = await fetch(localUrl(proxy!) + '/v1internal:generateContent', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: catalog.models[id].model, request: { contents: [{ role: 'user', parts: [{ text: 'OK' }] }] } }),
+        });
+        expect(response.status).toBe(200);
+        expect(await response.text()).toContain('OK');
+      }
+      expect(requests.map(request => request.reasoning.effort)).toEqual(levels);
+      expect(requests.every(request => request.model === model.externalModelName)).toBe(true);
+    } finally {
+      for (const server of [proxy, upstream]) if (server) {
+        server.closeAllConnections();
+        await new Promise<void>(resolve => server.close(() => resolve()));
+      }
+    }
+  });
+
   it.each(['slug', 'enum', 'numeric', 'modelId-only', 'saved-name'])(
     'routes every emitted effort variant by %s to its saved reasoning setting through the real translator',
     async (selector) => {
