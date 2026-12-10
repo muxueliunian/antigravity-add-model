@@ -33,6 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.addonLocale = addonLocale;
 exports.registerCustomModelHandlers = registerCustomModelHandlers;
 /** Addon-owned channels only; vendor desktop APIs are left intact. */
 const electron_1 = require("electron");
@@ -40,8 +41,18 @@ const path = __importStar(require("node:path"));
 const cryptoStore = __importStar(require("./cryptoStore"));
 const modelManagement_1 = require("./modelManagement");
 const modelActions_1 = require("./modelActions");
+const i18n_1 = require("./i18n");
+const settingsDirectory = () => path.join(electron_1.app.getPath('home'), '.gemini', 'antigravity');
+/** "Auto" follows the OS display language, not the locale Chromium picked for the vendor UI. */
+function systemLocale() {
+    return electron_1.app.getPreferredSystemLanguages?.()[0] || electron_1.app.getSystemLocale?.() || electron_1.app.getLocale();
+}
+/** The addon's active UI language in the main process (dialogs). */
+function addonLocale() {
+    return (0, i18n_1.resolveLocale)((0, i18n_1.readLocalePreference)(settingsDirectory()), systemLocale());
+}
 function registerCustomModelHandlers() {
-    const manager = (0, modelManagement_1.createModelManager)(path.join(electron_1.app.getPath('home'), '.gemini', 'antigravity'), cryptoStore, (url) => electron_1.shell.openExternal(url));
+    const manager = (0, modelManagement_1.createModelManager)(settingsDirectory(), cryptoStore, (url) => electron_1.shell.openExternal(url));
     const handle = (channel, action) => {
         electron_1.ipcMain.handle(channel, async (_event, ...args) => {
             try {
@@ -57,5 +68,12 @@ function registerCustomModelHandlers() {
     };
     for (const [channel, action] of Object.entries((0, modelActions_1.createModelActions)(manager)))
         handle(channel, action);
+    handle('storage:get-locale', () => (0, i18n_1.localeState)((0, i18n_1.readLocalePreference)(settingsDirectory()), systemLocale()));
+    handle('storage:set-locale', (preference) => {
+        if (!(0, i18n_1.isLocalePreference)(preference))
+            throw new Error('Unsupported language.');
+        (0, i18n_1.writeLocalePreference)(settingsDirectory(), preference);
+        return (0, i18n_1.localeState)(preference, systemLocale());
+    });
 }
 //# sourceMappingURL=customIpc.js.map

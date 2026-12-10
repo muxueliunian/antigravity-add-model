@@ -1,6 +1,7 @@
 /** Custom-model integration installed alongside the current vendor desktop runtime. */
 import { app, dialog, session } from 'electron';
-import { registerCustomModelHandlers } from './customIpc';
+import { addonLocale, registerCustomModelHandlers } from './customIpc';
+import { translate } from './i18n';
 import { getProxyPort, setLanguageServerPortResolver, stopProxy } from './proxy';
 
 let installed = false;
@@ -40,10 +41,15 @@ export function install(getLanguageServerPort: () => number): void {
     win.webContents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
       if (!isMainFrame || code === -3 || win.isDestroyed()) return;
       console.error('[Model Patch] Desktop page failed to load:', code, description);
+      const locale = addonLocale();
       dialog.showErrorBox(
-        'Antigravity could not load',
-        `${description} (${code})\n\nCheck the Electron and language-server logs. ` +
-          'If this began after an update, reinstall a clean vendor build and run the patch preflight again.',
+        translate(locale, 'Antigravity could not load'),
+        translate(
+          locale,
+          '{0} ({1})\n\nCheck the Electron and language-server logs. If this began after an update, reinstall a clean vendor build and run the patch preflight again.',
+          description,
+          code,
+        ),
       );
     });
     win.webContents.on('preload-error', (_event, _preload, error) => {

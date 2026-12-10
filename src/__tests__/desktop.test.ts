@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import * as i18n from '../i18n';
 
 const compiled = ts.transpileModule(readFileSync('src/desktop.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -21,7 +22,8 @@ async function fixture(proxyPort = 50999, lsPort = 54321) {
       session: { defaultSession: { webRequest: { onBeforeRequest: (fn) => (intercept = fn) } } },
       dialog: { showErrorBox },
     },
-    './customIpc': { registerCustomModelHandlers: register },
+    './customIpc': { registerCustomModelHandlers: register, addonLocale: () => 'en' },
+    './i18n': i18n,
     './proxy': { getProxyPort: () => proxyPort, stopProxy: stop, setLanguageServerPortResolver },
   };
   runInNewContext(compiled, { exports: exported, require: (name) => dependencies[name], URL, console });

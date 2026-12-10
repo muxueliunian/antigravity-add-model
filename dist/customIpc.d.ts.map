@@ -1,1 +1,1 @@
-{"version":3,"file":"customIpc.d.ts","sourceRoot":"","sources":["../src/customIpc.ts"],"names":[],"mappings":"AAOA,wBAAgB,2BAA2B,IAAI,IAAI,CAgBlD"}
+{"version":3,"file":"customIpc.d.ts","sourceRoot":"","sources":["../src/customIpc.ts"],"names":[],"mappings":"AAMA,OAAO,EACL,KAAK,WAAW,EAMjB,MAAM,QAAQ,CAAC;AAShB,oEAAoE;AACpE,wBAAgB,WAAW,IAAI,WAAW,CAEzC;AAED,wBAAgB,2BAA2B,IAAI,IAAI,CAoBlD"}

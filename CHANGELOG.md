@@ -2,6 +2,13 @@
 
 Release history preserved from the project README. Historical entries describe the behavior of their release; see [compatibility and recovery](docs/compatibility.md) for current installation guidance.
 
+### Unreleased (fork) — Chinese and Japanese UI, Muse picker icon
+
+Changes in this fork of [vahapogut/antigravity-add-model](https://github.com/vahapogut/antigravity-add-model):
+
+- The Custom Models settings, Google account fleet, dialogs, the context-usage ring and the desktop load-failure dialog are available in Simplified Chinese and Japanese. The language follows the system locale (Traditional Chinese falls back to English) and can be chosen in the Custom Models header; the choice is saved in `~/.gemini/antigravity/addon_settings.json`. Messages are keyed by their English text, so anything untranslated stays in English. Errors produced by the main process and provider responses are not translated yet.
+- Muse models (`muse-*`) carry the Meta mark as `iconDetails` in the catalog, so the native model picker shows an icon beside them like the built-in models.
+
 ### Unreleased — OpenAI Responses API format
 
 - New API format `responses` (**OpenAI Responses** in the model dialog) for endpoints that only offer the Responses API. Requests go to `/responses` and carry the whole conversation; text, reasoning summaries, function calls, usage and streaming are translated to the native format. Requests send `store: false`, because the Responses API otherwise keeps responses on the provider side while Chat Completions does not; set `store` in `extraBody` to change it. Only function tools are translated (#101).

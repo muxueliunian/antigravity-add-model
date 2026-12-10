@@ -3,6 +3,7 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createModelManager } from '../modelManagement';
 import { createModelActions } from '../modelActions';
+import * as i18n from '../i18n';
 import * as path from 'node:path';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
@@ -69,7 +70,8 @@ function createFixture(customOnly = false) {
     for (const callback of listeners.get(channel) || []) callback({}, ...args);
   });
   const electron = {
-    app: { isPackaged: false, getPath: () => homePath },
+    // Chromium's UI locale differs from the OS display language on purpose: Auto must follow the OS.
+    app: { isPackaged: false, getPath: () => homePath, getLocale: () => 'en-US', getPreferredSystemLanguages: () => ['ja-JP', 'en-US'] },
     BrowserWindow: { getAllWindows: () => [{ webContents: { send } }] },
     dialog: { showOpenDialog },
     shell: { showItemInFolder },
@@ -99,6 +101,7 @@ function createFixture(customOnly = false) {
     'node:path': path,
     './modelManagement': { createModelManager },
     './modelActions': { createModelActions },
+    './i18n': i18n,
     child_process: {},
     'electron-updater': { autoUpdater: {} },
     'electron-log/main': {},
@@ -278,8 +281,20 @@ describe('standalone custom model addon', () => {
       'storage:get-diagnostics',
       'storage:clear-diagnostics',
       'storage:get-chat-context-usage',
+      'storage:get-locale',
+      'storage:set-locale',
     ]);
     expect(fixture.exposed).toEqual({});
+  });
+
+  it('follows the OS display language and persists an explicit UI language', async () => {
+    const fixture = createFixture(true);
+    await expect(fixture.invoke('storage:get-locale')).resolves.toMatchObject({ preference: 'auto', locale: 'ja' });
+    await expect(fixture.invoke('storage:set-locale', 'zh-CN')).resolves.toMatchObject({ preference: 'zh-CN', locale: 'zh-CN' });
+    await expect(fixture.invoke('storage:get-locale')).resolves.toMatchObject({ preference: 'zh-CN', locale: 'zh-CN' });
+    const filename = path.join(fixture.homePath, '.gemini', 'antigravity', 'addon_settings.json');
+    expect(JSON.parse(readFileSync(filename, 'utf8'))).toEqual({ locale: 'zh-CN' });
+    await expect(fixture.invoke('storage:set-locale', 'fr')).resolves.toMatchObject({ success: false });
   });
 
   it('persists, masks, edits and deletes models using the existing configuration location', async () => {

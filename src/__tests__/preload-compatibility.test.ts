@@ -16,6 +16,9 @@ function createFixture(response: Response, models: unknown[] = [customModel]) {
   const vendorStorage = Object.freeze({ getItems: vi.fn(), updateItems: vi.fn() });
   const nativeFetch = vi.fn().mockResolvedValue(response);
   const getModels = vi.fn().mockResolvedValue(models);
+  // Only custom-model reads matter here; the UI language request is unrelated to response interception.
+  const invoke = (channel: string, ...args: unknown[]) =>
+    channel === 'storage:get-custom-models' ? getModels(channel, ...args) : Promise.resolve(undefined);
   const nativeOpen = vi.fn();
   const nativeSend = vi.fn();
   class TestXHR {
@@ -58,7 +61,7 @@ function createFixture(response: Response, models: unknown[] = [customModel]) {
       if (id !== 'electron') throw new Error(`Unexpected preload dependency: ${id}`);
       return {
         contextBridge: { exposeInMainWorld },
-        ipcRenderer: { invoke: getModels },
+        ipcRenderer: { invoke },
         webFrame: {},
       };
     },

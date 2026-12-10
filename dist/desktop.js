@@ -4,6 +4,7 @@ exports.install = install;
 /** Custom-model integration installed alongside the current vendor desktop runtime. */
 const electron_1 = require("electron");
 const customIpc_1 = require("./customIpc");
+const i18n_1 = require("./i18n");
 const proxy_1 = require("./proxy");
 let installed = false;
 function install(getLanguageServerPort) {
@@ -43,8 +44,8 @@ function install(getLanguageServerPort) {
             if (!isMainFrame || code === -3 || win.isDestroyed())
                 return;
             console.error('[Model Patch] Desktop page failed to load:', code, description);
-            electron_1.dialog.showErrorBox('Antigravity could not load', `${description} (${code})\n\nCheck the Electron and language-server logs. ` +
-                'If this began after an update, reinstall a clean vendor build and run the patch preflight again.');
+            const locale = (0, customIpc_1.addonLocale)();
+            electron_1.dialog.showErrorBox((0, i18n_1.translate)(locale, 'Antigravity could not load'), (0, i18n_1.translate)(locale, '{0} ({1})\n\nCheck the Electron and language-server logs. If this began after an update, reinstall a clean vendor build and run the patch preflight again.', description, code));
         });
         win.webContents.on('preload-error', (_event, _preload, error) => {
             console.error('[Model Patch] Preload failed:', error);

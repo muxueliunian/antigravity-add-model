@@ -50,6 +50,9 @@ declare module 'electron' {
   export const app: {
     getPath(name: string): string;
     getAppPath(): string;
+    getLocale(): string;
+    getSystemLocale?(): string;
+    getPreferredSystemLanguages?(): string[];
     getVersion(): string;
     isPackaged: boolean;
     commandLine: {

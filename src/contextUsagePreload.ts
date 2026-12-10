@@ -1,6 +1,24 @@
 /** Independent sandbox-safe preload; deployment appends this module beside the settings preload. */
 import { ipcRenderer } from 'electron';
 
+// Messages come from the main process: a sandboxed preload can require only electron.
+// English source text is the key, so a missing entry or unavailable IPC renders English.
+let locale = 'en';
+let messages: Record<string, string> = {};
+function t(text: string, ...args: unknown[]): string {
+  return (messages[text] ?? text).replace(/\{(\d+)\}/g, (match, index: string) =>
+    Number(index) < args.length ? String(args[Number(index)]) : match,
+  );
+}
+function applyLocale(state: { locale?: unknown; messages?: unknown } | undefined): void {
+  if (typeof state?.locale !== 'string' || !state.messages || typeof state.messages !== 'object') return;
+  locale = state.locale;
+  messages = state.messages as Record<string, string>;
+}
+const localeReady = Promise.resolve()
+  .then(() => ipcRenderer.invoke('storage:get-locale') as Promise<{ locale?: unknown; messages?: unknown }>)
+  .then(applyLocale, () => undefined);
+
 window.addEventListener('DOMContentLoaded', () => {
   const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
   const composerSelector = '[data-testid="agent-input-box"], .no-focus-agent-input, ' +
@@ -133,13 +151,18 @@ window.addEventListener('DOMContentLoaded', () => {
     const limit = usage?.maxTokens;
     const estimated = usage?.source === 'estimated' && typeof usage.currentTokens === 'number' && Number.isFinite(usage.currentTokens);
     const count = estimated ? usage!.currentTokens! : 0;
-    let description = estimated
-      ? `Visible transcript estimate: ~${count.toLocaleString('en-US')} tokens`
-      : 'Context usage unavailable';
-    if (limit) description += ` / ${limit.toLocaleString('en-US')} context limit (${usage?.limitSource === 'configured' ? 'configured' : 'public catalog'})`;
-    description += '. Hidden prompts, tool definitions and images are not included; actual usage can be higher.';
-    if (!target.conversationId) description += ' The open conversation could not be identified.';
-    if (!limit) description += ' Click to look up the model limit in the public catalog.';
+    const usageText = estimated
+      ? t('Visible transcript estimate: ~{0} tokens', count.toLocaleString(locale))
+      : t('Context usage unavailable');
+    const limitText = limit
+      ? t('{0} / {1} context limit ({2})', usageText, limit.toLocaleString(locale),
+        usage?.limitSource === 'configured' ? t('configured') : t('public catalog'))
+      : usageText;
+    const sentences = [t('{0}. Hidden prompts, tool definitions and images are not included; actual usage can be higher.', limitText)];
+    if (!target.conversationId) sentences.push(t('The open conversation could not be identified.'));
+    if (!limit) sentences.push(t('Click to look up the model limit in the public catalog.'));
+    // CJK sentences end in full-width punctuation and are not separated by spaces.
+    const description = sentences.join(locale === 'en' ? ' ' : '');
     if (ring.title !== description) {
       ring.title = description;
       ring.setAttribute('aria-label', description);
@@ -293,6 +316,7 @@ window.addEventListener('DOMContentLoaded', () => {
     window.removeEventListener('focus', focus);
     window.removeEventListener('popstate', route);
     window.removeEventListener('hashchange', route);
+    window.removeEventListener('agy-locale-change', localeChanged);
     for (const state of states.values()) state.ring.remove();
     states.clear();
     for (const parent of toolbarParents) parent.removeAttribute('data-agy-context-toolbar');
@@ -300,4 +324,14 @@ window.addEventListener('DOMContentLoaded', () => {
     style.remove();
   }, { once: true });
   refresh();
+  const rerender = () => {
+    if (!stopped) for (const state of states.values()) render(state);
+  };
+  void localeReady.then(rerender);
+  // Sent by the settings preload in this window when the user picks another language.
+  const localeChanged = (event: Event) => {
+    applyLocale((event as CustomEvent).detail);
+    rerender();
+  };
+  window.addEventListener('agy-locale-change', localeChanged);
 });
