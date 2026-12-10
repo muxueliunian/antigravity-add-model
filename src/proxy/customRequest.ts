@@ -84,6 +84,22 @@ function clearRequestState(key: string): void {
 function envelope(value: unknown, cloud: boolean): unknown {
   return cloud ? { response: value, traceId: '', metadata: {} } : value;
 }
+/**
+ * Gemini usage for the language server, which records it per conversation step
+ * (and from there tools such as CC Switch read it). Same counting as the
+ * non-streaming translators: the prompt includes cached tokens.
+ */
+function geminiUsage(usage: { inputTokens?: number; outputTokens?: number; cachedTokens?: number }) {
+  if (usage.inputTokens === undefined && usage.outputTokens === undefined) return undefined;
+  const prompt = usage.inputTokens ?? 0;
+  const output = usage.outputTokens ?? 0;
+  return {
+    promptTokenCount: prompt,
+    candidatesTokenCount: output,
+    ...(usage.cachedTokens !== undefined ? { cachedContentTokenCount: usage.cachedTokens } : {}),
+    totalTokenCount: prompt + output,
+  };
+}
 function validateToolArguments(value: unknown): void {
   let parsed: unknown = value;
   try {
@@ -255,7 +271,7 @@ export async function runCustomModelRequest(
     kind,
   });
 
-  const writeCandidate = (candidate: unknown) => {
+  const writeCandidate = (candidate: unknown, usageMetadata?: ReturnType<typeof geminiUsage>) => {
     if (signal.aborted || res.destroyed) throw new Error('Cancelled');
     prepared.context.modelName = effectiveModel.name;
     const routed = subagentRouting.rewriteCandidate(candidate, prepared.context, resolveSubagent);
@@ -265,7 +281,8 @@ export async function runCustomModelRequest(
         'Cache-Control': 'no-cache',
         'X-Accel-Buffering': 'no',
       });
-    res.write(`data: ${JSON.stringify(envelope({ candidates: [routed] }, cloudEnvelope))}\n\n`);
+    const chunk = { candidates: [routed], ...(usageMetadata ? { usageMetadata } : {}) };
+    res.write(`data: ${JSON.stringify(envelope(chunk, cloudEnvelope))}\n\n`);
   };
 
   try {
@@ -494,6 +511,9 @@ export async function runCustomModelRequest(
             let buffer = '';
             let dataLines: string[] = [];
             let emitted = false;
+            // The finish marker is held back so it can carry usage, which providers report with or
+            // after their finish event. Content is never held: clients see output as it arrives.
+            let finishMarker: { content: { parts: unknown[]; role: string }; finishReason: string; index: number } | undefined;
             let finalReason = false;
             let terminal = false;
             const event = () => {
@@ -577,7 +597,16 @@ export async function runCustomModelRequest(
                 if (mapped.content?.parts?.length) emitted = true;
                 if (mapped.finishReason && mapped.finishReason !== 'OTHER') finalReason = true;
                 // A role-only or empty completion must not commit headers and prevent fallback.
-                if (emitted) writeCandidate(mapped);
+                if (emitted) {
+                  if (finishMarker) writeCandidate(finishMarker);
+                  finishMarker = undefined;
+                  if (!mapped.finishReason) writeCandidate(mapped);
+                  else {
+                    const { finishReason, ...output } = mapped;
+                    if (output.content?.parts?.length) writeCandidate(output);
+                    finishMarker = { content: { parts: [], role: 'model' }, finishReason, index: 0 };
+                  }
+                }
               }
             };
             const drain = () => {
@@ -603,7 +632,11 @@ export async function runCustomModelRequest(
             event();
             if (!emitted) throw new UpstreamError('Upstream returned an empty stream.');
             if (!terminal) throw new UpstreamError('Upstream stream ended before completion.', 502, false);
-            if (!finalReason) writeCandidate({ content: { parts: [], role: 'model' }, finishReason: 'STOP', index: 0 });
+            if (!finalReason) {
+              if (finishMarker) writeCandidate(finishMarker);
+              finishMarker = { content: { parts: [], role: 'model' }, finishReason: 'STOP', index: 0 };
+            }
+            writeCandidate(finishMarker ?? { content: { parts: [], role: 'model' }, index: 0 }, geminiUsage(diagnostic.usage()));
           } else {
             let size = 0;
             const chunks: Buffer[] = [];
@@ -674,7 +707,10 @@ export async function runCustomModelRequest(
               );
             }
             if (isStream) {
-              for (const candidate of mapped.candidates) writeCandidate(candidate);
+              const usageMetadata = geminiUsage(diagnostic.usage());
+              mapped.candidates.forEach((candidate, index) =>
+                writeCandidate(candidate, index === mapped.candidates!.length - 1 ? usageMetadata : undefined),
+              );
             } else {
               prepared.context.modelName = effectiveModel.name;
               const routed = subagentRouting.rewriteResponse(mapped, prepared.context, resolveSubagent);

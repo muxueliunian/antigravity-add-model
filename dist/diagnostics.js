@@ -36,6 +36,10 @@ function beginDiagnosticRequest(input) {
             delete usage.outputTokens;
             delete usage.cachedTokens;
         },
+        /** Provider-reported usage of the current attempt, normalized across API formats. */
+        usage() {
+            return { ...usage };
+        },
         observe(value, format) {
             if (finished || !value || typeof value !== 'object')
                 return;

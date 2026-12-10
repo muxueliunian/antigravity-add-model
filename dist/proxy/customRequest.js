@@ -112,6 +112,23 @@ function clearRequestState(key) {
 function envelope(value, cloud) {
     return cloud ? { response: value, traceId: '', metadata: {} } : value;
 }
+/**
+ * Gemini usage for the language server, which records it per conversation step
+ * (and from there tools such as CC Switch read it). Same counting as the
+ * non-streaming translators: the prompt includes cached tokens.
+ */
+function geminiUsage(usage) {
+    if (usage.inputTokens === undefined && usage.outputTokens === undefined)
+        return undefined;
+    const prompt = usage.inputTokens ?? 0;
+    const output = usage.outputTokens ?? 0;
+    return {
+        promptTokenCount: prompt,
+        candidatesTokenCount: output,
+        ...(usage.cachedTokens !== undefined ? { cachedContentTokenCount: usage.cachedTokens } : {}),
+        totalTokenCount: prompt + output,
+    };
+}
 function validateToolArguments(value) {
     let parsed = value;
     try {
@@ -273,7 +290,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
         stream: isStream,
         kind,
     });
-    const writeCandidate = (candidate) => {
+    const writeCandidate = (candidate, usageMetadata) => {
         if (signal.aborted || res.destroyed)
             throw new Error('Cancelled');
         prepared.context.modelName = effectiveModel.name;
@@ -284,7 +301,8 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                 'Cache-Control': 'no-cache',
                 'X-Accel-Buffering': 'no',
             });
-        res.write(`data: ${JSON.stringify(envelope({ candidates: [routed] }, cloudEnvelope))}\n\n`);
+        const chunk = { candidates: [routed], ...(usageMetadata ? { usageMetadata } : {}) };
+        res.write(`data: ${JSON.stringify(envelope(chunk, cloudEnvelope))}\n\n`);
     };
     try {
         const chain = buildFallbackChain(primary, allModels);
@@ -475,6 +493,9 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                         let buffer = '';
                         let dataLines = [];
                         let emitted = false;
+                        // The finish marker is held back so it can carry usage, which providers report with or
+                        // after their finish event. Content is never held: clients see output as it arrives.
+                        let finishMarker;
                         let finalReason = false;
                         let terminal = false;
                         const event = () => {
@@ -550,8 +571,19 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                 if (mapped.finishReason && mapped.finishReason !== 'OTHER')
                                     finalReason = true;
                                 // A role-only or empty completion must not commit headers and prevent fallback.
-                                if (emitted)
-                                    writeCandidate(mapped);
+                                if (emitted) {
+                                    if (finishMarker)
+                                        writeCandidate(finishMarker);
+                                    finishMarker = undefined;
+                                    if (!mapped.finishReason)
+                                        writeCandidate(mapped);
+                                    else {
+                                        const { finishReason, ...output } = mapped;
+                                        if (output.content?.parts?.length)
+                                            writeCandidate(output);
+                                        finishMarker = { content: { parts: [], role: 'model' }, finishReason, index: 0 };
+                                    }
+                                }
                             }
                         };
                         const drain = () => {
@@ -583,8 +615,12 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                             throw new UpstreamError('Upstream returned an empty stream.');
                         if (!terminal)
                             throw new UpstreamError('Upstream stream ended before completion.', 502, false);
-                        if (!finalReason)
-                            writeCandidate({ content: { parts: [], role: 'model' }, finishReason: 'STOP', index: 0 });
+                        if (!finalReason) {
+                            if (finishMarker)
+                                writeCandidate(finishMarker);
+                            finishMarker = { content: { parts: [], role: 'model' }, finishReason: 'STOP', index: 0 };
+                        }
+                        writeCandidate(finishMarker ?? { content: { parts: [], role: 'model' }, index: 0 }, geminiUsage(diagnostic.usage()));
                     }
                     else {
                         let size = 0;
@@ -641,8 +677,8 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                             throw new UpstreamError('The provider did not return generated text. Check the model and test output budget.', 502, false, 0, false);
                         }
                         if (isStream) {
-                            for (const candidate of mapped.candidates)
-                                writeCandidate(candidate);
+                            const usageMetadata = geminiUsage(diagnostic.usage());
+                            mapped.candidates.forEach((candidate, index) => writeCandidate(candidate, index === mapped.candidates.length - 1 ? usageMetadata : undefined));
                         }
                         else {
                             prepared.context.modelName = effectiveModel.name;

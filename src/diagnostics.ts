@@ -55,6 +55,10 @@ export function beginDiagnosticRequest(input: {
       delete usage.outputTokens;
       delete usage.cachedTokens;
     },
+    /** Provider-reported usage of the current attempt, normalized across API formats. */
+    usage(): Readonly<typeof usage> {
+      return { ...usage };
+    },
     observe(value: unknown, format: ApiFormat): void {
       if (finished || !value || typeof value !== 'object') return;
       const raw = object(value);

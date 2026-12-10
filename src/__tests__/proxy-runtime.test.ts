@@ -280,7 +280,10 @@ describe('real upstream HTTP routing', () => {
       sse(res, { type: 'response.output_text.delta', output_index: 0, content_index: 0, delta: 'OK' });
       sse(res, {
         type: 'response.completed',
-        response: { status: 'completed', usage: { input_tokens: 5, output_tokens: 1, total_tokens: 6 } },
+        response: {
+          status: 'completed',
+          usage: { input_tokens: 5, input_tokens_details: { cached_tokens: 2 }, output_tokens: 1, total_tokens: 6 },
+        },
       });
       res.end();
     });
@@ -291,7 +294,26 @@ describe('real upstream HTTP routing', () => {
     });
     const response = await fetch(await proxy([configured], true));
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('OK');
+    const chunks = (await response.text())
+      .split('\n')
+      .filter((line) => line.startsWith('data: '))
+      .map((line) => {
+        const data = JSON.parse(line.slice(6));
+        return data.response ?? data;
+      });
+    expect(chunks.map((c) => c.candidates[0].content.parts.map((p: { text?: string }) => p.text).join(''))).toContain(
+      'OK',
+    );
+    // The language server records a step's tokens from the final chunk, as Gemini sends them.
+    const last = chunks[chunks.length - 1];
+    expect(last.candidates[0].finishReason).toBe('STOP');
+    expect(last.usageMetadata).toEqual({
+      promptTokenCount: 5,
+      candidatesTokenCount: 1,
+      cachedContentTokenCount: 2,
+      totalTokenCount: 6,
+    });
+    expect(chunks.slice(0, -1).some((c) => c.usageMetadata)).toBe(false);
     expect(captured.url).toBe('/v1/responses');
     expect(captured.payload).toMatchObject({
       model: 'gpt-test',

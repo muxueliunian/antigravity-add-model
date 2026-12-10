@@ -22,6 +22,12 @@ export declare function beginDiagnosticRequest(input: {
 }): {
     /** Usage belongs to the final attempted provider/model, not a sum of retry billing. */
     resetUsage(): void;
+    /** Provider-reported usage of the current attempt, normalized across API formats. */
+    usage(): Readonly<{
+        inputTokens?: number;
+        outputTokens?: number;
+        cachedTokens?: number;
+    }>;
     observe(value: unknown, format: ApiFormat): void;
     finish(result: {
         outcome: DiagnosticOutcome;
