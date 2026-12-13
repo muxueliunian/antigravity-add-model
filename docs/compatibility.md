@@ -88,6 +88,16 @@ launch a real language-server process. Automated ASAR fixtures cover this layout
 alongside the older inline-endpoint layout. Live WSL behavior, other operating
 systems and other application versions were not tested in this verification.
 
+Standalone 2.40 adds a second conditional spread in `baseLsArgs`: an optional
+`--http_server_port` flag guarded by `opts.httpServerPort !== undefined`, with
+the value wrapped in `String(...)`, before the CSRF spread. The installer
+recognizes that exact shape alongside the CSRF spread and still refuses any
+other spread. This was verified on a real Windows standalone 2.40.0
+installation on 2026-12-11: preflight and deployment passed, the recognized
+language-server endpoint patch was applied, a local OpenAI-compatible model
+appeared in the native picker, answered in chat, and completed a small agent
+file task. The shared defaults module itself remains byte-for-byte intact.
+
 ## Black screen after an update
 
 [Issue #1](https://github.com/vahapogut/antigravity-add-model/issues/1) reports
@@ -177,6 +187,15 @@ copy of the original files) outside the installation, in a per-user directory:
 
 `<id>` is derived from the resources path, so each installation has its own
 directory. `ANTIGRAVITY_ADDON_STATE_DIR` replaces the per-user directory.
+
+A system-wide Linux installation such as `/opt/antigravity` belongs to root, so
+the installer runs through `sudo`, and the per-user directory is then root's
+(`/root/.local/state/...` on distributions where `sudo` resets `HOME`). Run
+`--check`, `--restore` and the update preflight through `sudo` as well, or pass
+the same `ANTIGRAVITY_ADDON_STATE_DIR` to every run
+(`sudo env ANTIGRAVITY_ADDON_STATE_DIR=/path bash deploy_linux.sh ...`).
+Otherwise a later run finds no restore data and reports the app as already
+patched.
 
 Versions up to 2.0.x kept this data inside the installation, in
 `resources/.antigravity-model-patch`. A full copy of the app in there made the

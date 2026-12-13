@@ -393,6 +393,25 @@ describe('IDE Cloud Code catalog and picker groups', () => {
     }
   });
 
+  it('keeps the Muse family next to effort groups and ignores an effortGroup saved on the Muse entry', () => {
+    const muse = { name: 'models/opencode-go/muse-ember-1.1-free', externalModelName: 'muse-ember-1.1-free',
+      displayName: 'Muse Ember 1.1 Free', description: '', provider: 'opencode-go', apiFormat: 'responses',
+      apiKey: '', apiUrl: 'http://127.0.0.1:9/v1', reasoningEffort: 'max',
+      effortGroup: { id: 'muse', displayName: 'Muse', suffix: 'high', label: 'High' } };
+    const luna = (suffix: 'low' | 'high') => ({ name: `models/luna-${suffix}`, externalModelName: 'gpt-6-luna',
+      displayName: 'Luna', description: '', provider: 'openai', apiKey: '', apiUrl: 'http://127.0.0.1:9/v1',
+      reasoningEffort: suffix, effortGroup: { id: 'luna', displayName: 'Luna', suffix, label: suffix } });
+    const catalog = requestModels('/v1internal:fetchAvailableModels', {}, undefined, {},
+      { models: [muse, luna('low'), luna('high')], captureHandler: () => {} });
+    const family = modelCatalog.museFamilyId;
+    expect(Object.keys(catalog.groupedModels).sort()).toEqual(['custom-luna', family].sort());
+    expect(catalog.groupedModels['custom-luna'].supportedThinkingLevels.map((level: { thinkingSuffix: string }) =>
+      level.thinkingSuffix)).toEqual(['low', 'high']);
+    expect(catalog.groupedModels[family].supportedThinkingLevels).toHaveLength(5);
+    expect(sortedIds(catalog)).toEqual(expect.arrayContaining(['custom-luna-low', 'custom-luna-high', family + '-max']));
+    expect(sortedIds(catalog)).not.toContain('custom-muse-high');
+  });
+
   it.each(['slug', 'enum', 'numeric', 'modelId-only', 'saved-name'])(
     'routes every emitted effort variant by %s to its saved reasoning setting through the real translator',
     async (selector) => {

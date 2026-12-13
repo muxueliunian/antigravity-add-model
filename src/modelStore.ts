@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { validateCustomModel } from './schemaValidator';
+import { effortGroupConflicts, type CatalogIdentity } from './proxy/modelCatalog';
 
 export interface ModelEntry {
   name: string;
@@ -21,6 +22,12 @@ export interface ModelEntry {
 export interface SecretCodec {
   encryptString(value: string): string;
   decryptString(value: string): string;
+}
+
+/** Two saved models must never resolve to the same effort-group catalog ID. */
+function assertNoEffortGroupConflict(models: ModelEntry[]): void {
+  const conflict = effortGroupConflicts(models as unknown as CatalogIdentity[])[0];
+  if (conflict) throw new Error(conflict.error);
 }
 
 function object(value: unknown): Record<string, unknown> {
@@ -83,7 +90,8 @@ export function normalizeModelConfig(payload: unknown): ModelEntry[] {
 
 export function readModelConfig(filename: string): ModelEntry[] {
   try {
-    return normalizeModelConfig(JSON.parse(fs.readFileSync(filename, 'utf8')));
+    // Windows PowerShell 5.1 saves UTF-8 with a byte order mark, which JSON.parse rejects.
+    return normalizeModelConfig(JSON.parse(fs.readFileSync(filename, 'utf8').replace(/^\uFEFF/, '')));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
@@ -256,6 +264,7 @@ export class ModelStore {
           model.fallbackModels = model.fallbackModels.map((name) => (name === sourceName ? target : name));
       }
     }
+    assertNoEffortGroupConflict(models);
     writeJsonAtomic(this.filename, { models });
   }
 
@@ -281,6 +290,7 @@ export class ModelStore {
       if (index < 0) models.push(prepared);
       else models[index] = prepared;
     }
+    assertNoEffortGroupConflict(models);
     writeJsonAtomic(this.filename, { models });
     return incoming.length;
   }

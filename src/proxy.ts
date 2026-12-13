@@ -30,6 +30,8 @@ export interface CustomModel {
   apiFormat?: import('./providers').ApiFormat;
   fallbackModels?: string[];
   reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  /** Groups this entry with its siblings into one picker row that has a native Thinking effort submenu. */
+  effortGroup?: import('./proxy/modelCatalog').EffortGroup;
   compactionReasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
   compactionThresholdPercent?: number;
   thinkingBudget?: number;
@@ -143,6 +145,9 @@ import {
   musePickerGroup,
   musePickerEffort,
   legacyModelSlug,
+  EFFORT_THINKING_LEVEL,
+  effortGroupConflicts,
+  withEffortGroups,
   fallbackModelDisplayName,
   localModelSlug,
   mergeCloudCodeCatalog,
@@ -280,6 +285,7 @@ function customCloudCodeCatalog(upstream: unknown = {}): Record<string, unknown>
             displayName: labels.get(model.name),
             ...capabilities,
             recommended: true,
+            ...(model.effortGroup ? { thinkingLevel: EFFORT_THINKING_LEVEL[model.effortGroup.suffix] } : {}),
             maxTokens: nativeCap.maxTokens,
             maxOutputTokens: cap.maxOutputTokens,
             tokenizerType: 'LLAMA_WITH_SPECIAL',
@@ -305,12 +311,13 @@ function customCloudCodeCatalog(upstream: unknown = {}): Record<string, unknown>
         };
       }),
   );
+  const grouped = withEffortGroups(catalog, models.filter((model) => identities.get(model.name)?.placeholderId));
   const group = musePickerGroup(models, new Set(models.flatMap(model => {
     const id = identities.get(model.name);
     return id?.placeholderId ? [id.catalogId] : [];
   })));
-  if (group) catalog.groupedModels = { ...(catalog.groupedModels as object), [museFamilyId]: group };
-  return catalog;
+  if (group) grouped.groupedModels = { ...(grouped.groupedModels as object), [museFamilyId]: group };
+  return grouped;
 }
 
 function getAdvertisedModelCapabilities(model: CustomModel) {
@@ -512,6 +519,10 @@ export function loadCustomModels(): CustomModel[] {
       } else {
         log.warn(`[Proxy] Skipping invalid model at index ${i}: ${validation.error}`);
       }
+    }
+    for (const conflict of effortGroupConflicts(validModels)) {
+      log.warn(`[Proxy] ${conflict.error}; showing these models without the effort group`);
+      for (const model of validModels) if (conflict.names.includes(model.name)) delete model.effortGroup;
     }
     if (validModels.length < decrypted.length) {
       log.info(

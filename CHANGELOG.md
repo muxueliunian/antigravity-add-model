@@ -8,6 +8,32 @@ Changes in this fork of [vahapogut/antigravity-add-model](https://github.com/vah
 
 - The Custom Models settings, Google account fleet, dialogs, the context-usage ring and the desktop load-failure dialog are available in Simplified Chinese and Japanese. The language follows the system locale (Traditional Chinese falls back to English) and can be chosen in the Custom Models header; the choice is saved in `~/.gemini/antigravity/addon_settings.json`. Messages are keyed by their English text, so anything untranslated stays in English. Errors produced by the main process and provider responses are not translated yet.
 - Muse models (`muse-*`) carry the Meta mark as `iconDetails` in the catalog, so the native model picker shows an icon beside them like the built-in models.
+- `muse-ember-1.1-free` keeps its own picker family, Low to Max, next to the [effort groups](docs/configuration.md#effort-groups) from upstream. Its catalog IDs are unchanged, and an `effortGroup` saved on that entry is ignored so the model does not appear twice.
+
+### Unreleased — Model files saved with a byte order mark
+
+- `custom_models.json` and `custom_model_identities.json` saved with a UTF-8 byte order mark, as Windows PowerShell 5.1 writes them, failed to load with `SyntaxError: Unexpected token`. Both files now load with or without the mark. The fix comes from #119.
+
+### Unreleased — Standalone 2.40 language-server defaults
+
+- Standalone Antigravity 2.40.0 failed preflight with `UNSUPPORTED_RUNTIME: dist/lsDefaults.js: unrecognized spread in baseLsArgs`, because `baseLsArgs` gained an optional `--http_server_port` flag before the CSRF flag. The installer now accepts exactly that spread next to the CSRF one and still refuses any other spread, so nothing can override the endpoint arguments. The shared defaults module stays unchanged. The contributor ran preflight and deployment on an installed Windows 2.40.0 and used a local model in the picker for chat and a small agent task (#121).
+
+### Unreleased — Long streamed answers
+
+- A custom-model answer that was still streaming was cut off when the attempt reached `timeout` (default two minutes), and Antigravity showed the turn as failed, for example "Agent execution terminated due to error" on a subagent. Long answers from slow or large-context models, such as a subagent writing a big file, could hit this. The limit now applies only until output starts; after that, `idleTimeout` (default 30 seconds without data) ends a stream that stalls. A non-streamed answer must still arrive within `timeout`. This may be the failure reported in #84.
+
+### Unreleased — Tool results for Google-format models
+
+- A custom model that uses the Google format no longer gets tool results in model turns. Antigravity's history can carry them there, while the Gemini API takes them only in user turns, so a continuation after a tool call could be rejected. Turns that hold nothing but tool results are now sent with the user role; tool calls, their IDs and signatures, and mixed turns are unchanged. The fix and its test come from #103.
+
+### Unreleased — Effort groups
+
+- Saved models can share an `effortGroup`. Entries with the same group `id` show as one picker row with the native **Thinking effort** submenu, like the native Gemini models, instead of one row per effort. Each entry still sends its own `reasoningEffort`. Without `effortGroup`, the catalog is unchanged. Group rows use `custom-<id>` and entries `custom-<id>-<suffix>`, so they cannot replace native IDs; duplicate groups are rejected on save and import. See [Effort groups](docs/configuration.md#effort-groups) (#106).
+
+### Unreleased — Linux restore data under sudo, test logs
+
+- On Linux, a system-wide installation such as `/opt/antigravity` is patched through `sudo`, so its restore data goes to root's home. A later run as the user found none and only reported that the app was already patched. The error now names the directory it searched and points to running the installer the same way or setting `ANTIGRAVITY_ADDON_STATE_DIR`; [compatibility](docs/compatibility.md) describes the `sudo` case (#112).
+- The test suite no longer writes to the real Antigravity log. Outside Electron, `electron-log` used `~/.config/Antigravity/logs/main.log`, so fixture requests and a simulated "Port N is occupied" startup failure from `standalone-service.test.ts` appeared in the user's log. Tests now log to their temporary state directory (#112).
 
 ### Unreleased — OpenAI Responses API format
 
