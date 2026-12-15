@@ -466,8 +466,8 @@ export const ja: Readonly<Record<string, string>> = {
     "アカウントの同時実行数",
   "Account cooldown":
     "アカウントのクールダウン",
-  "Enter a model ID without spaces.":
-    "スペースを含まないモデル ID を入力してください。",
+  "Enter the provider model ID.":
+    "プロバイダーのモデル ID を入力してください。",
   "Enter an API key for this provider.":
     "このプロバイダーの API キーを入力してください。",
   "Add and enable at least one Google account.":
@@ -602,6 +602,14 @@ export const ja: Readonly<Record<string, string>> = {
     "最近使用：{0}",
   "No matching requests recorded.":
     "一致するリクエストの記録はありません。",
+  "Native request sent to Google through the account pool":
+    "ネイティブリクエストをアカウントプール経由で Google に送信",
+  "Native request sent to Google (uses Google quota)":
+    "ネイティブリクエストを Google に送信（Google のクォータを使用）",
+  "Asked for {0}":
+    "要求されたモデル：{0}",
+  "Overflow from {0} after a Google quota error":
+    "Google のクォータエラーにより {0} から切り替え",
   "generation test":
     "生成テスト",
   "streaming":

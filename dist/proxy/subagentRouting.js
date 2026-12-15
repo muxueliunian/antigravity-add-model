@@ -12,7 +12,7 @@ class SubagentRoutingError extends Error {
 exports.SubagentRoutingError = SubagentRoutingError;
 const TIERS = new Set(['inherit', 'flash_lite', 'flash', 'pro']);
 const MARKER = /\[antigravity-subagent-route:([0-9a-f-]{36})\]/g;
-const DESCRIPTION = 'Model for this subagent: inherit (default), flash_lite, flash, or pro, or the exact saved name of an enabled custom model configured in Antigravity. Display labels and unconfigured model names are not accepted.';
+const DESCRIPTION = 'Model for this subagent: inherit (default), flash_lite, flash, or pro, the exact saved name of an enabled custom model configured in Antigravity, or an @alias defined for one. Display labels and unconfigured model names are not accepted.';
 function object(value) {
     return value && typeof value === 'object' && !Array.isArray(value) ? value : undefined;
 }
@@ -227,7 +227,9 @@ class SubagentRoutingBridge {
     requireModel(name, resolve) {
         const selected = resolve(name);
         if (!selected)
-            throw new SubagentRoutingError('The requested subagent model is not an enabled configured custom model.', 400);
+            throw new SubagentRoutingError(name.startsWith('@')
+                ? 'The requested model alias is not defined in modelAliases in addon_settings.json, or its target is not an enabled configured custom model.'
+                : 'The requested subagent model is not an enabled configured custom model.', 400);
         return selected;
     }
     requireBoundModel(name, resolve) {
@@ -543,14 +545,19 @@ class SubagentRoutingBridge {
                 throw new SubagentRoutingError('A subagent Model must be a built-in tier or an exact configured model name.', 400);
             const selector = typeof rawModel === 'string' ? rawModel.trim() : '';
             const inherited = (!selector || selector === 'inherit') && context.modelName;
-            if (!inherited && (!selector || TIERS.has(selector)))
+            // A built-in parent's native tier can be mapped to a custom model (#113). The
+            // mapped child takes the same marker path as an explicit custom selection.
+            const mapped = !context.modelName && (!selector || TIERS.has(selector)) ? context.tierMap?.[selector || 'inherit'] : undefined;
+            if (!inherited && !mapped && (!selector || TIERS.has(selector)))
                 return {};
             const rawPrompt = entry.Prompt ?? entry.prompt;
             if (typeof rawPrompt !== 'string')
                 throw new SubagentRoutingError('Custom-model subagents require a text Prompt for safe routing.', 400);
             return {
                 selector: rawModel,
-                modelName: inherited ? this.requireBoundModel(inherited, resolve) : this.requireModel(selector, resolve),
+                modelName: inherited
+                    ? this.requireBoundModel(inherited, resolve)
+                    : this.requireModel(mapped || selector, resolve),
                 inherited: Boolean(inherited),
             };
         });

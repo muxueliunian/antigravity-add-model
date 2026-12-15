@@ -10,6 +10,38 @@ Changes in this fork of [vahapogut/antigravity-add-model](https://github.com/vah
 - Muse models (`muse-*`) carry the Meta mark as `iconDetails` in the catalog, so the native model picker shows an icon beside them like the built-in models.
 - `muse-ember-1.1-free` keeps its own picker family, Low to Max, next to the [effort groups](docs/configuration.md#effort-groups) from upstream. Its catalog IDs are unchanged, and an `effortGroup` saved on that entry is ignored so the model does not appear twice.
 
+### Unreleased — Linux package upgrades
+
+- A pacman hook template in `scripts/linux/` re-applies the patch after the Antigravity package is installed or upgraded, and the docs explain how to set it up and how to restart with the same launch flags. On Linux, the addon also shows a notification once when a package upgrade replaced `app.asar` with an unpatched one while Antigravity was running (#115). See [re-apply after a Linux package upgrade](docs/compatibility.md#re-apply-the-patch-after-a-linux-package-upgrade).
+
+### Unreleased — Native requests in Diagnostics
+
+- Diagnostics now lists native generation requests that the proxy forwards to Google, with the model they asked for and whether they went to Google directly or through the account pool, so you can see which requests used Google quota. Custom model requests that asked for a different model, such as a routed subagent, show the model they asked for (#114).
+
+### Unreleased — Native overflow model
+
+- `nativeOverflowModel` in `addon_settings.json` sends a native generation request to a saved custom model when Google refuses it for quota (HTTP 429 or `RESOURCE_EXHAUSTED`), after the account pool has given up and before any output reached Antigravity. A 403 still reaches Antigravity. The switch is logged and shown in Diagnostics; if the model is missing or disabled, Google's error is returned as before (#113). See [native overflow model](docs/configuration.md#native-overflow-model).
+
+### Unreleased — Model aliases
+
+- `modelAliases` in `addon_settings.json` gives saved custom models `@` names, such as `@review`, so `GEMINI.md` rules survive renaming or replacing a model. Aliases work in `invoke_subagent` `Model`, in `subagentTierMap` values and in `delegate_to_model`. An unknown alias, or one whose target is missing or disabled, is an error. The proxy logs where each alias points, and `list_custom_models` lists aliases with their targets (#113). See [model aliases](docs/configuration.md#model-aliases).
+
+### Unreleased — Native subagent tiers on custom models
+
+- `subagentTierMap` in `addon_settings.json` maps a built-in parent's native subagent tiers (`inherit` or omitted, `flash_lite`, `flash`, `pro`) to saved custom models, so those children stop using Google quota. Custom parents and unmapped tiers keep today's behavior, and a missing or disabled target is an error (#113). See [tier map](docs/configuration.md#map-native-subagent-tiers-to-custom-models).
+
+### Unreleased — Hide native models in the picker
+
+- New optional `addon_settings.json` beside `custom_models.json` for settings that apply to the whole addon. Its first setting, `hiddenNativeModels`, removes the listed native model IDs from the model picker, for example models your plan can't use. Their catalog entries and role flags stay, and the proxy logs the native IDs it sees so you can copy them. Nothing changes without the file (#122). See [addon settings](docs/configuration.md#addon-settings).
+
+### Unreleased — Provider model IDs with spaces
+
+- The model editor refused any **Provider model ID** that contained a space, and showed the same message for an empty field. Some providers use spaces in their model IDs, so these could only be added by editing `custom_models.json` by hand (#129). Such IDs now save and are sent to the provider as entered. The generated saved name replaces the spaces with hyphens, for example `models/ollama/Qwen-3-Coder`. An empty field shows `Enter the provider model ID.`
+
+### Unreleased — Native Google generation idle timeout
+
+- Official Google model requests forwarded by the addon were closed after 60 seconds without socket activity, producing a local HTTP 504 with `Google API request timed out`. Generation requests now allow ten minutes of inactivity so a thinking model can start or continue a slow response. Metadata requests keep the one-minute limit, and client cancellation still closes the upstream connection.
+
 ### Unreleased — Model files saved with a byte order mark
 
 - `custom_models.json` and `custom_model_identities.json` saved with a UTF-8 byte order mark, as Windows PowerShell 5.1 writes them, failed to load with `SyntaxError: Unexpected token`. Both files now load with or without the mark. The fix comes from #119.

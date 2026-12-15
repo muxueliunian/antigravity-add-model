@@ -466,8 +466,8 @@ export const zhCN: Readonly<Record<string, string>> = {
     "账号并发数",
   "Account cooldown":
     "账号冷却时间",
-  "Enter a model ID without spaces.":
-    "请输入不含空格的模型 ID。",
+  "Enter the provider model ID.":
+    "请输入服务商模型 ID。",
   "Enter an API key for this provider.":
     "请输入此服务商的 API 密钥。",
   "Add and enable at least one Google account.":
@@ -602,6 +602,14 @@ export const zhCN: Readonly<Record<string, string>> = {
     "最近使用：{0}",
   "No matching requests recorded.":
     "没有匹配的请求记录。",
+  "Native request sent to Google through the account pool":
+    "原生请求已通过账号池发送到 Google",
+  "Native request sent to Google (uses Google quota)":
+    "原生请求已发送到 Google（消耗 Google 配额）",
+  "Asked for {0}":
+    "请求的模型：{0}",
+  "Overflow from {0} after a Google quota error":
+    "Google 配额错误后从 {0} 转来",
   "generation test":
     "生成测试",
   "streaming":

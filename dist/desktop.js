@@ -6,6 +6,7 @@ const electron_1 = require("electron");
 const customIpc_1 = require("./customIpc");
 const i18n_1 = require("./i18n");
 const proxy_1 = require("./proxy");
+const patchWatch_1 = require("./patchWatch");
 let installed = false;
 function install(getLanguageServerPort) {
     if (installed)
@@ -16,6 +17,8 @@ function install(getLanguageServerPort) {
     // Registered before the vendor's ready callback, without replacing its startup,
     // updater, WSL integration, certificate policy, or window configuration.
     void electron_1.app.whenReady().then(() => {
+        // Linux: tell the user when a package upgrade removed the patch under the running app (#115).
+        (0, patchWatch_1.startPatchWatch)();
         electron_1.session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
             const proxyPort = (0, proxy_1.getProxyPort)();
             const lsPort = getLanguageServerPort();

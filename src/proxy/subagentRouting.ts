@@ -22,6 +22,11 @@ export interface SubagentRoutingContext {
   modelName?: string;
   /** The incoming HTTP request's matched custom model before subagent override. */
   httpModelName?: string;
+  /**
+   * Saved custom model names for native tiers (`inherit`, `flash_lite`, `flash`, `pro`).
+   * Applies only while the parent runs on a built-in model; custom parents keep inherit.
+   */
+  tierMap?: Readonly<Partial<Record<string, string>>>;
 }
 
 interface SpawnIntent {
@@ -59,7 +64,7 @@ interface Binding {
 const TIERS = new Set(['inherit', 'flash_lite', 'flash', 'pro']);
 const MARKER = /\[antigravity-subagent-route:([0-9a-f-]{36})\]/g;
 const DESCRIPTION =
-  'Model for this subagent: inherit (default), flash_lite, flash, or pro, or the exact saved name of an enabled custom model configured in Antigravity. Display labels and unconfigured model names are not accepted.';
+  'Model for this subagent: inherit (default), flash_lite, flash, or pro, the exact saved name of an enabled custom model configured in Antigravity, or an @alias defined for one. Display labels and unconfigured model names are not accepted.';
 
 function object(value: unknown): JsonObject | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : undefined;
@@ -271,7 +276,12 @@ export class SubagentRoutingBridge {
   private requireModel(name: string, resolve: SubagentModelResolver): string {
     const selected = resolve(name);
     if (!selected)
-      throw new SubagentRoutingError('The requested subagent model is not an enabled configured custom model.', 400);
+      throw new SubagentRoutingError(
+        name.startsWith('@')
+          ? 'The requested model alias is not defined in modelAliases in addon_settings.json, or its target is not an enabled configured custom model.'
+          : 'The requested subagent model is not an enabled configured custom model.',
+        400,
+      );
     return selected;
   }
 
@@ -583,13 +593,19 @@ export class SubagentRoutingBridge {
         );
       const selector = typeof rawModel === 'string' ? rawModel.trim() : '';
       const inherited = (!selector || selector === 'inherit') && context.modelName;
-      if (!inherited && (!selector || TIERS.has(selector))) return {};
+      // A built-in parent's native tier can be mapped to a custom model (#113). The
+      // mapped child takes the same marker path as an explicit custom selection.
+      const mapped =
+        !context.modelName && (!selector || TIERS.has(selector)) ? context.tierMap?.[selector || 'inherit'] : undefined;
+      if (!inherited && !mapped && (!selector || TIERS.has(selector))) return {};
       const rawPrompt = entry.Prompt ?? entry.prompt;
       if (typeof rawPrompt !== 'string')
         throw new SubagentRoutingError('Custom-model subagents require a text Prompt for safe routing.', 400);
       return {
         selector: rawModel as string | undefined,
-        modelName: inherited ? this.requireBoundModel(inherited, resolve) : this.requireModel(selector, resolve),
+        modelName: inherited
+          ? this.requireBoundModel(inherited, resolve)
+          : this.requireModel(mapped || selector, resolve),
         inherited: Boolean(inherited),
       };
     });
