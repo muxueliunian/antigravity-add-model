@@ -46,6 +46,7 @@ exports.localeState = localeState;
  */
 const fs = __importStar(require("node:fs"));
 const path = __importStar(require("node:path"));
+const addonSettings_1 = require("./addonSettings");
 const modelStore_1 = require("./modelStore");
 const ja_1 = require("./locales/ja");
 const zh_CN_1 = require("./locales/zh-CN");
@@ -54,7 +55,13 @@ exports.catalogs = {
     'zh-CN': zh_CN_1.zhCN,
     ja: ja_1.ja,
 };
-const SETTINGS_FILE = 'addon_settings.json';
+/** The user edits this file by hand too, so tolerate the byte order mark some editors add. */
+function readSettings(filename) {
+    const parsed = JSON.parse(fs.readFileSync(filename, 'utf8').replace(/^\uFEFF/, ''));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+        throw new Error(`${addonSettings_1.ADDON_SETTINGS_FILE} must contain a JSON object`);
+    return parsed;
+}
 function isLocalePreference(value) {
     return value === 'auto' || (typeof value === 'string' && Object.prototype.hasOwnProperty.call(exports.catalogs, value));
 }
@@ -74,7 +81,7 @@ function translate(locale, text, ...args) {
 }
 function readLocalePreference(directory) {
     try {
-        const value = JSON.parse(fs.readFileSync(path.join(directory, SETTINGS_FILE), 'utf8'))?.locale;
+        const value = readSettings(path.join(directory, addonSettings_1.ADDON_SETTINGS_FILE)).locale;
         return isLocalePreference(value) ? value : 'auto';
     }
     catch {
@@ -83,16 +90,9 @@ function readLocalePreference(directory) {
     }
 }
 function writeLocalePreference(directory, preference) {
-    const filename = path.join(directory, SETTINGS_FILE);
-    let settings = {};
-    try {
-        const parsed = JSON.parse(fs.readFileSync(filename, 'utf8'));
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
-            settings = parsed;
-    }
-    catch {
-        // Start from defaults; this file holds addon preferences only.
-    }
+    const filename = path.join(directory, addonSettings_1.ADDON_SETTINGS_FILE);
+    // The file also holds settings the user wrote; an unreadable one must fail here, not be replaced.
+    const settings = fs.existsSync(filename) ? readSettings(filename) : {};
     (0, modelStore_1.writeJsonAtomic)(filename, { ...settings, locale: preference });
 }
 function localeState(preference, systemLocale) {

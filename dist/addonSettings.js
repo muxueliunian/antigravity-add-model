@@ -14,7 +14,8 @@ exports.ADDON_SETTINGS_FILE = 'addon_settings.json';
 exports.SUBAGENT_TIERS = ['inherit', 'flash_lite', 'flash', 'pro'];
 /** `@` followed by a letter or digit, then letters, digits, `.`, `_` or `-`. */
 exports.MODEL_ALIAS = /^@[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const KNOWN_KEYS = new Set(['hiddenNativeModels', 'subagentTierMap', 'modelAliases', 'nativeOverflowModel']);
+// `locale` is the UI language, read and written by i18n.ts.
+const KNOWN_KEYS = new Set(['hiddenNativeModels', 'subagentTierMap', 'modelAliases', 'nativeOverflowModel', 'locale']);
 function defaultAddonSettings() {
     return { hiddenNativeModels: [], subagentTierMap: {}, modelAliases: {} };
 }

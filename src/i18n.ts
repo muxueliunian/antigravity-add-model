@@ -4,6 +4,7 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { ADDON_SETTINGS_FILE } from './addonSettings';
 import { writeJsonAtomic } from './modelStore';
 import { ja } from './locales/ja';
 import { zhCN } from './locales/zh-CN';
@@ -21,7 +22,14 @@ export const catalogs: Readonly<Record<AddonLocale, Readonly<Record<string, stri
   'zh-CN': zhCN,
   ja,
 };
-const SETTINGS_FILE = 'addon_settings.json';
+
+/** The user edits this file by hand too, so tolerate the byte order mark some editors add. */
+function readSettings(filename: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(fs.readFileSync(filename, 'utf8').replace(/^\uFEFF/, ''));
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+    throw new Error(`${ADDON_SETTINGS_FILE} must contain a JSON object`);
+  return parsed as Record<string, unknown>;
+}
 
 export function isLocalePreference(value: unknown): value is LocalePreference {
   return value === 'auto' || (typeof value === 'string' && Object.prototype.hasOwnProperty.call(catalogs, value));
@@ -44,7 +52,7 @@ export function translate(locale: AddonLocale, text: string, ...args: unknown[])
 
 export function readLocalePreference(directory: string): LocalePreference {
   try {
-    const value = JSON.parse(fs.readFileSync(path.join(directory, SETTINGS_FILE), 'utf8'))?.locale;
+    const value = readSettings(path.join(directory, ADDON_SETTINGS_FILE)).locale;
     return isLocalePreference(value) ? value : 'auto';
   } catch {
     // A missing or unreadable settings file means the user never chose a language.
@@ -53,14 +61,9 @@ export function readLocalePreference(directory: string): LocalePreference {
 }
 
 export function writeLocalePreference(directory: string, preference: LocalePreference): void {
-  const filename = path.join(directory, SETTINGS_FILE);
-  let settings: Record<string, unknown> = {};
-  try {
-    const parsed = JSON.parse(fs.readFileSync(filename, 'utf8'));
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) settings = parsed;
-  } catch {
-    // Start from defaults; this file holds addon preferences only.
-  }
+  const filename = path.join(directory, ADDON_SETTINGS_FILE);
+  // The file also holds settings the user wrote; an unreadable one must fail here, not be replaced.
+  const settings = fs.existsSync(filename) ? readSettings(filename) : {};
   writeJsonAtomic(filename, { ...settings, locale: preference });
 }
 

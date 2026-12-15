@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { runInContext } from 'node:vm';
 import { JSDOM } from 'jsdom';
 import ts from 'typescript';
+import { parseAddonSettings } from '../addonSettings';
 import {
   type AddonLocale,
   catalogs,
@@ -104,6 +105,22 @@ describe('locale preference', () => {
     expect(JSON.parse(readFileSync(path.join(dir, 'addon_settings.json'), 'utf8'))).toEqual({ other: true, locale: 'zh-CN' });
     writeFileSync(path.join(dir, 'addon_settings.json'), '{broken');
     expect(readLocalePreference(dir)).toBe('auto');
+  });
+
+  it('never discards settings the user wrote in the same file', () => {
+    const dir = directory();
+    const filename = path.join(dir, 'addon_settings.json');
+    writeFileSync(filename, '\uFEFF' + JSON.stringify({ hiddenNativeModels: ['gemini-x'], locale: 'ja' }));
+    expect(readLocalePreference(dir)).toBe('ja');
+    writeLocalePreference(dir, 'zh-CN');
+    const text = readFileSync(filename, 'utf8');
+    expect(JSON.parse(text)).toEqual({ hiddenNativeModels: ['gemini-x'], locale: 'zh-CN' });
+    const warn = vi.fn();
+    expect(parseAddonSettings(text, warn).hiddenNativeModels).toEqual(['gemini-x']);
+    expect(warn).not.toHaveBeenCalled();
+    writeFileSync(filename, '{broken');
+    expect(() => writeLocalePreference(dir, 'ja')).toThrow();
+    expect(readFileSync(filename, 'utf8')).toBe('{broken');
   });
 });
 

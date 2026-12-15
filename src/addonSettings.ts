@@ -28,7 +28,8 @@ interface SettingsReader {
   readFileSync(path: string, encoding: 'utf8'): string;
 }
 
-const KNOWN_KEYS = new Set(['hiddenNativeModels', 'subagentTierMap', 'modelAliases', 'nativeOverflowModel']);
+// `locale` is the UI language, read and written by i18n.ts.
+const KNOWN_KEYS = new Set(['hiddenNativeModels', 'subagentTierMap', 'modelAliases', 'nativeOverflowModel', 'locale']);
 
 export function defaultAddonSettings(): AddonSettings {
   return { hiddenNativeModels: [], subagentTierMap: {}, modelAliases: {} };
