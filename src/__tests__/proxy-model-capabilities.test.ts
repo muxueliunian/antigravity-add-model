@@ -364,7 +364,7 @@ describe('IDE Cloud Code catalog and picker groups', () => {
     expect(custom.every((entry) => entry.model !== native.native.model)).toBe(true);
   });
 
-  it('publishes one Muse family and forwards each native selection as Responses reasoning.effort', async () => {
+  it('publishes a five-level effort group as one row and forwards each selection as Responses reasoning.effort', async () => {
     const requests: { model: string; reasoning: { effort: string } }[] = [];
     const upstream = http.createServer(async (req, res) => {
       const chunks: Buffer[] = [];
@@ -377,18 +377,22 @@ describe('IDE Cloud Code catalog and picker groups', () => {
     const localUrl = (server: http.Server) => `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     let proxy: http.Server | undefined;
     try {
-      const model = { name: 'models/opencode-go/muse-ember-1.1-free', externalModelName: 'muse-ember-1.1-free',
-        displayName: 'Muse Ember 1.1 Free', description: '', provider: 'opencode-go', apiFormat: 'responses',
-        apiKey: '', apiUrl: localUrl(upstream) + '/v1', maxRetries: 0, reasoningEffort: 'max' };
+      const labels = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max' };
+      const levels = Object.keys(labels) as (keyof typeof labels)[];
+      const models = levels.map(level => ({ name: `models/opencode-go/muse-ember-1.1-free/${level}`,
+        externalModelName: 'muse-ember-1.1-free', displayName: `Muse (${level})`, description: '',
+        provider: 'opencode-go', apiFormat: 'responses', apiKey: '', apiUrl: localUrl(upstream) + '/v1', maxRetries: 0,
+        reasoningEffort: level, effortGroup: { id: 'opencode-go-muse-ember-1-1-free',
+          displayName: 'Muse Ember 1.1 Free', suffix: level, label: labels[level] } }));
       const existing = { displayName: 'Native' };
       const catalog = requestModels('/v1internal:fetchAvailableModels', { groupedModels: { existing } },
-        undefined, {}, { models: [model], captureHandler: handler => { proxy = http.createServer(handler); } });
-      const family = modelCatalog.museFamilyId;
-      const levels = ['low', 'medium', 'high', 'xhigh', 'max'];
+        undefined, {}, { models: [...models].reverse(), captureHandler: handler => { proxy = http.createServer(handler); } });
+      const family = 'custom-opencode-go-muse-ember-1-1-free';
       expect(catalog.groupedModels.existing).toEqual(existing);
-      expect(catalog.groupedModels[family]).toMatchObject({ displayName: model.displayName, defaultThinkingSuffix: 'max' });
-      expect(catalog.groupedModels[family].supportedThinkingLevels.map((level: { thinkingSuffix: string }) => level.thinkingSuffix)).toEqual(levels);
-      expect(sortedIds(catalog)).toEqual(levels.map(level => family + '-' + level));
+      expect(catalog.groupedModels[family]).toEqual({ displayName: 'Muse Ember 1.1 Free', supportedThinkingLevels:
+        levels.map(level => ({ thinkingSuffix: level, thinkingDisplayName: labels[level] })) });
+      expect(sortedIds(catalog).sort()).toEqual(levels.map(level => family + '-' + level).sort());
+      expect(levels.map(level => catalog.models[family + '-' + level].thinkingLevel)).toEqual([1, 2, 3, 100, undefined]);
       const icon = Buffer.from(String(catalog.models[family + '-max'].iconDetails?.uri).replace(
         /^data:image\/svg\+xml;base64,/, ''), 'base64').toString();
       expect(icon).toMatch(/^<svg [^>]*>.*<\/svg>$/);
@@ -401,38 +405,19 @@ describe('IDE Cloud Code catalog and picker groups', () => {
         const id = family + '-' + level;
         const response = await fetch(localUrl(proxy!) + '/v1internal:generateContent', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: catalog.models[id].model, request: { contents: [{ role: 'user', parts: [{ text: 'OK' }] }] } }),
+          body: JSON.stringify({ model: id, request: { contents: [{ role: 'user', parts: [{ text: 'OK' }] }] } }),
         });
         expect(response.status).toBe(200);
         expect(await response.text()).toContain('OK');
       }
       expect(requests.map(request => request.reasoning.effort)).toEqual(levels);
-      expect(requests.every(request => request.model === model.externalModelName)).toBe(true);
+      expect(requests.every(request => request.model === 'muse-ember-1.1-free')).toBe(true);
     } finally {
       for (const server of [proxy, upstream]) if (server) {
         server.closeAllConnections();
         await new Promise<void>(resolve => server.close(() => resolve()));
       }
     }
-  });
-
-  it('keeps the Muse family next to effort groups and ignores an effortGroup saved on the Muse entry', () => {
-    const muse = { name: 'models/opencode-go/muse-ember-1.1-free', externalModelName: 'muse-ember-1.1-free',
-      displayName: 'Muse Ember 1.1 Free', description: '', provider: 'opencode-go', apiFormat: 'responses',
-      apiKey: '', apiUrl: 'http://127.0.0.1:9/v1', reasoningEffort: 'max',
-      effortGroup: { id: 'muse', displayName: 'Muse', suffix: 'high', label: 'High' } };
-    const luna = (suffix: 'low' | 'high') => ({ name: `models/luna-${suffix}`, externalModelName: 'gpt-6-luna',
-      displayName: 'Luna', description: '', provider: 'openai', apiKey: '', apiUrl: 'http://127.0.0.1:9/v1',
-      reasoningEffort: suffix, effortGroup: { id: 'luna', displayName: 'Luna', suffix, label: suffix } });
-    const catalog = requestModels('/v1internal:fetchAvailableModels', {}, undefined, {},
-      { models: [muse, luna('low'), luna('high')], captureHandler: () => {} });
-    const family = modelCatalog.museFamilyId;
-    expect(Object.keys(catalog.groupedModels).sort()).toEqual(['custom-luna', family].sort());
-    expect(catalog.groupedModels['custom-luna'].supportedThinkingLevels.map((level: { thinkingSuffix: string }) =>
-      level.thinkingSuffix)).toEqual(['low', 'high']);
-    expect(catalog.groupedModels[family].supportedThinkingLevels).toHaveLength(5);
-    expect(sortedIds(catalog)).toEqual(expect.arrayContaining(['custom-luna-low', 'custom-luna-high', family + '-max']));
-    expect(sortedIds(catalog)).not.toContain('custom-muse-high');
   });
 
   it.each(['slug', 'enum', 'numeric', 'modelId-only', 'saved-name'])(

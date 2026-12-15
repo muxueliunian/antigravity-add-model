@@ -32,9 +32,6 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getProxyMetrics = getProxyMetrics;
 exports.stopCustomRequests = stopCustomRequests;
@@ -44,8 +41,6 @@ const http = __importStar(require("http"));
 const https = __importStar(require("https"));
 const crypto_1 = require("crypto");
 const string_decoder_1 = require("string_decoder");
-const electron_log_1 = __importDefault(require("electron-log"));
-const modelCatalog_1 = require("./modelCatalog");
 const providers_1 = require("../providers");
 const googleAccounts_1 = require("../googleAccounts");
 const googlePoolPolicy_1 = require("../googlePoolPolicy");
@@ -461,10 +456,6 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                         request.setTimeout(model.idleTimeout ?? 30000, () => request?.destroy(new UpstreamError('Upstream idle timeout.', 504)));
                         totalTimer = setTimeout(() => request?.destroy(new UpstreamError('Upstream request timeout.', 504)), Math.min(model.timeout ?? 120000, remaining));
                         signal.addEventListener('abort', abort, { once: true });
-                        if ((0, modelCatalog_1.musePickerEffort)(model) && format === 'responses') {
-                            const reasoning = payload.reasoning;
-                            request.once('finish', () => electron_log_1.default.info(`[Muse picker] Responses request sent: effort=${reasoning?.effort ?? 'unset'}`));
-                        }
                         request.end(JSON.stringify(payload));
                     });
                     headerLatencyMs = Date.now() - upstreamStartedAt;

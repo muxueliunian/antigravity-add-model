@@ -1,47 +1,26 @@
-import type { CustomModel } from '../proxy';
-export declare const museFamilyId = "custom-opencode-go-muse-ember-1-1-free";
-declare const museLevels: {
-    readonly low: "Low";
-    readonly medium: "Medium";
-    readonly high: "High";
-    readonly xhigh: "Extra High";
-    readonly max: "Max";
-};
-type MuseEffort = keyof typeof museLevels;
-declare const effortSuffix: unique symbol;
+/** Effort levels a group can contain, in submenu order. */
+export declare const EFFORT_SUFFIXES: readonly ["low", "medium", "high", "xhigh", "max"];
 /** One effort level of a model that the picker shows as a single row with a "Thinking effort" submenu. */
 export interface EffortGroup {
     /** Lowercase slug of the whole group; the row is `custom-${id}` and entries are `custom-${id}-${suffix}`. */
     id: string;
     /** Row label in the picker. */
     displayName: string;
-    suffix: 'low' | 'medium' | 'high' | 'xhigh';
+    suffix: (typeof EFFORT_SUFFIXES)[number];
     label: string;
 }
-export declare const EFFORT_THINKING_LEVEL: Record<EffortGroup['suffix'], number>;
+/** Native `thinkingLevel` per effort. The value for `max` is not known, so those entries leave the field out. */
+export declare const EFFORT_THINKING_LEVEL: Partial<Record<EffortGroup['suffix'], number>>;
 export interface CatalogIdentity {
     name: string;
     externalModelName?: string;
     displayName?: string;
-    provider?: string;
-    apiFormat?: string;
-    [effortSuffix]?: MuseEffort;
     effortGroup?: EffortGroup;
 }
-export declare function musePickerEffort(model: CatalogIdentity): MuseEffort | undefined;
-export declare function expandMusePicker(models: CustomModel[], savedNames: Set<string>): CustomModel[];
 /** Cloud Code ModelDetails.iconDetails: the native picker renders it beside the row label. */
 export declare function catalogIconDetails(model: CatalogIdentity): {
     uri: string;
 } | undefined;
-export declare function musePickerGroup(models: CustomModel[], published: Set<string>): {
-    displayName: string;
-    defaultThinkingSuffix: string;
-    supportedThinkingLevels: {
-        thinkingSuffix: string;
-        thinkingDisplayName: "Low" | "Medium" | "High" | "Extra High" | "Max";
-    }[];
-};
 export declare function legacyModelSlug(model: CatalogIdentity): string;
 /** An always-available routing alias tied to the saved model, including its effort settings. */
 export declare function localModelSlug(model: CatalogIdentity): string;
@@ -84,5 +63,4 @@ export declare function mergeOrchestratorModelRoles(upstream: unknown, roles: Or
 export declare function mergeCloudCodeCatalog(upstream: unknown, entries: CatalogEntry[], hiddenNativeIds?: readonly string[]): Record<string, unknown>;
 /** Declare the picker rows whose entries differ only by thinking level, mirroring native `groupedModels`. */
 export declare function withEffortGroups(catalog: Record<string, unknown>, models: CatalogIdentity[]): Record<string, unknown>;
-export {};
 //# sourceMappingURL=modelCatalog.d.ts.map

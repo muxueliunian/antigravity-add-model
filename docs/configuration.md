@@ -119,7 +119,7 @@ are supported in configuration but do not have a separate editor control.
 | `apiKey` | Provider key; empty for a local endpoint without authentication. Saved values are masked. |
 | `enabled` | Defaults to enabled; disabled models stay saved but leave the custom picker and fallback chain. |
 | `nativeRoles` | Optional array of `orchestrator` and/or `executor` (off by default). Opts an enabled model into the native Orchestrator and/or Executor dropdowns on CCPA-routed accounts. See [Orchestrator and Executor dropdowns](#orchestrator-and-executor-dropdowns). |
-| `reasoningEffort` | Optional `none`, `minimal`, `low`, `medium`, `high`, or `xhigh`; sent for the OpenAI format when configured. Model support varies. |
+| `reasoningEffort` | Optional `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`; sent for the OpenAI format when configured. Model support varies. |
 | `effortGroup` | Optional `{ id, displayName, suffix, label }`. Entries that share an `id` appear as one picker row with a native **Thinking effort** submenu. See [Effort groups](#effort-groups). |
 | `compactionReasoningEffort` | Optional `none`, `minimal`, `low`, `medium`, `high`, or `xhigh` for recognized IDE continuation summaries only. Omit to keep normal model settings. See [compaction effort](#compaction-effort). |
 | `compactionThresholdPercent` | Optional integer `10`–`90` for the native IDE checkpoint threshold. Requires an explicit, accurate `contextWindow`; blank inherits IDE behavior. See [compaction threshold](#compaction-threshold). |
@@ -196,9 +196,9 @@ Native Gemini models appear as one picker row with a **Thinking effort** submenu
 
 - `id` is a lowercase slug (`a-z`, `0-9`, `-`). The row's `groupedModels` key is `custom-<id>` and each entry's catalog ID is `custom-<id>-<suffix>`, so a group can never replace a native model or native group.
 - Two models with the same `id` and `suffix`, or a group ID that equals another custom model's catalog ID, are rejected when you save or import. If `custom_models.json` is edited by hand into that state, the proxy logs a warning and shows the affected models as separate rows without the group.
-- `suffix` is `low`, `medium`, `high` or `xhigh`. The submenu lists levels in that order.
+- `suffix` is `low`, `medium`, `high`, `xhigh` or `max`. The submenu lists levels in that order.
 - `displayName` is the row label. `label` is the submenu text for this level.
-- The proxy advertises each entry with the native `thinkingLevel` (low 1, medium 2, high 3, xhigh 100) and adds the group to the catalog's `groupedModels`, next to the native groups.
+- The proxy advertises each entry with the native `thinkingLevel` (low 1, medium 2, high 3, xhigh 100; `max` entries leave it out because its native value is not known) and adds the group to the catalog's `groupedModels`, next to the native groups.
 - The IDE sends `thinkingBudget: 0` for custom models, so the level is not read back from the request. Each entry sends its own `reasoningEffort`. Set it on every entry.
 - Changing an entry's `id` or `suffix` changes its catalog ID. A chat that is open on the old ID then fails with `404 Requested entity was not found`; start a new chat.
 

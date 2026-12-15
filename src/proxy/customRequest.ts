@@ -2,8 +2,6 @@ import * as http from 'http';
 import * as https from 'https';
 import { createHash, randomUUID } from 'crypto';
 import { StringDecoder } from 'string_decoder';
-import log from 'electron-log';
-import { musePickerEffort } from './modelCatalog';
 import type { CustomModel } from '../proxy';
 import { describeOpencodeAccessError, isOpencodeEndpoint, resolveApiFormat } from '../providers';
 import {
@@ -476,10 +474,6 @@ export async function runCustomModelRequest(
               Math.min(model.timeout ?? 120_000, remaining),
             );
             signal.addEventListener('abort', abort, { once: true });
-            if (musePickerEffort(model) && format === 'responses') {
-              const reasoning = payload.reasoning as { effort?: string } | undefined;
-              request.once('finish', () => log.info(`[Muse picker] Responses request sent: effort=${reasoning?.effort ?? 'unset'}`));
-            }
             request.end(JSON.stringify(payload));
           });
           headerLatencyMs = Date.now() - upstreamStartedAt;

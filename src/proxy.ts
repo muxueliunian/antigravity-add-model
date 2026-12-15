@@ -140,11 +140,6 @@ import {
   catalogModelSlug,
   catalogDisplayNames,
   catalogIconDetails,
-  expandMusePicker,
-  museFamilyId,
-  musePickerGroup,
-  musePickerEffort,
-  legacyModelSlug,
   EFFORT_THINKING_LEVEL,
   effortGroupConflicts,
   withEffortGroups,
@@ -311,10 +306,6 @@ function matchCustomModel(models: CustomModel[], ...selectors: unknown[]): Custo
         localModelSlug(model) === selector.replace(/^models\//, ''),
     );
     if (named) return named;
-    // Existing conversations may still hold the single-model catalog ID from before grouping.
-    const oldMuse = models.find(model => musePickerEffort(model) === 'max' &&
-      legacyModelSlug(model) === selector.replace(/^models\//, ''));
-    if (oldMuse) return oldMuse;
   }
   return models.find((model) => {
     const identity = identities.get(model.name);
@@ -380,16 +371,10 @@ function customCloudCodeCatalog(upstream: unknown = {}): Record<string, unknown>
       }),
     loadAddonSettings().hiddenNativeModels,
   );
-  const grouped = withEffortGroups(
+  return withEffortGroups(
     catalog,
     models.filter((model) => identities.get(model.name)?.placeholderId),
   );
-  const group = musePickerGroup(models, new Set(models.flatMap(model => {
-    const id = identities.get(model.name);
-    return id?.placeholderId ? [id.catalogId] : [];
-  })));
-  if (group) grouped.groupedModels = { ...(grouped.groupedModels as object), [museFamilyId]: group };
-  return grouped;
 }
 
 function getAdvertisedModelCapabilities(model: CustomModel) {
@@ -602,7 +587,7 @@ export function loadCustomModels(): CustomModel[] {
       );
     }
 
-    return expandMusePicker(validModels, new Set(models.map(model => model.name)));
+    return validModels;
   } catch (e) {
     log.error('[Proxy] Failed to parse custom_models.json', e);
     return [];

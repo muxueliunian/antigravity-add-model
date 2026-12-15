@@ -8,7 +8,8 @@ Changes in this fork of [vahapogut/antigravity-add-model](https://github.com/vah
 
 - The Custom Models settings, Google account fleet, dialogs, the context-usage ring and the desktop load-failure dialog are available in Simplified Chinese and Japanese. The language follows the system locale (Traditional Chinese falls back to English) and can be chosen in the Custom Models header; the choice is saved in `~/.gemini/antigravity/addon_settings.json`. Messages are keyed by their English text, so anything untranslated stays in English. Errors produced by the main process and provider responses are not translated yet.
 - Muse models (`muse-*`) carry the Meta mark as `iconDetails` in the catalog, so the native model picker shows an icon beside them like the built-in models.
-- `muse-ember-1.1-free` keeps its own picker family, Low to Max, next to the [effort groups](docs/configuration.md#effort-groups) from upstream. Its catalog IDs are unchanged, and an `effortGroup` saved on that entry is ignored so the model does not appear twice.
+- [Effort groups](docs/configuration.md#effort-groups) accept `max` as a `suffix`, listed after `xhigh`.
+- `muse-ember-1.1-free` no longer has a built-in picker family. To keep one row with Low to Max, save one entry per effort, each with its own `reasoningEffort` and the same `effortGroup.id`. With the id `opencode-go-muse-ember-1-1-free` the catalog IDs stay the same, so existing conversations keep working. A single saved entry without `effortGroup` shows as a plain row with its own effort.
 
 ### Unreleased — Linux package upgrades
 

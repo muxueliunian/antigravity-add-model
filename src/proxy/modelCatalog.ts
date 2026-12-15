@@ -1,53 +1,23 @@
 import { createHash } from 'node:crypto';
-import type { CustomModel } from '../proxy';
 
-const museName = 'models/opencode-go/muse-ember-1.1-free';
-export const museFamilyId = 'custom-opencode-go-muse-ember-1-1-free';
-const museLevels = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max' } as const;
-type MuseEffort = keyof typeof museLevels;
-const effortSuffix = Symbol('pickerEffort');
-
+/** Effort levels a group can contain, in submenu order. */
+export const EFFORT_SUFFIXES = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 /** One effort level of a model that the picker shows as a single row with a "Thinking effort" submenu. */
 export interface EffortGroup {
   /** Lowercase slug of the whole group; the row is `custom-${id}` and entries are `custom-${id}-${suffix}`. */
   id: string;
   /** Row label in the picker. */
   displayName: string;
-  suffix: 'low' | 'medium' | 'high' | 'xhigh';
+  suffix: (typeof EFFORT_SUFFIXES)[number];
   label: string;
 }
-export const EFFORT_THINKING_LEVEL: Record<EffortGroup['suffix'], number> = { low: 1, medium: 2, high: 3, xhigh: 100 };
+/** Native `thinkingLevel` per effort. The value for `max` is not known, so those entries leave the field out. */
+export const EFFORT_THINKING_LEVEL: Partial<Record<EffortGroup['suffix'], number>> = { low: 1, medium: 2, high: 3, xhigh: 100 };
 export interface CatalogIdentity {
   name: string;
   externalModelName?: string;
   displayName?: string;
-  provider?: string;
-  apiFormat?: string;
-  [effortSuffix]?: MuseEffort;
   effortGroup?: EffortGroup;
-}
-
-export function musePickerEffort(model: CatalogIdentity): MuseEffort | undefined {
-  if (model.provider !== 'opencode-go' || model.externalModelName !== 'muse-ember-1.1-free' ||
-      model.apiFormat !== 'responses') return undefined;
-  return model.name === museName ? 'max' : model[effortSuffix];
-}
-
-// Publish one option per native suffix while keeping credentials and model settings in one saved entry.
-export function expandMusePicker(models: CustomModel[], savedNames: Set<string>): CustomModel[] {
-  return models.flatMap(model => {
-    if (musePickerEffort(model) !== 'max') return [model];
-    const variants: CustomModel[] = [];
-    for (const level of Object.keys(museLevels) as MuseEffort[]) {
-      const name = level === 'max' ? model.name : `${model.name}/thinking/${level}`;
-      if (level !== 'max' && savedNames.has(name)) continue;
-      // The Muse family owns these picker entries, so a saved effortGroup must not publish a second row.
-      const option = { ...model, name, reasoningEffort: level, [effortSuffix]: level, effortGroup: undefined,
-        displayName: `${model.displayName} (${level})` };
-      variants.push(option);
-    }
-    return variants;
-  });
 }
 
 // Muse is Meta's model; this is the Meta mark (opencode's provider sprite) in Meta blue, legible on both themes.
@@ -69,17 +39,6 @@ export function catalogIconDetails(model: CatalogIdentity): { uri: string } | un
   return /^muse-/i.test(model.externalModelName || '') ? { uri: museIconUri } : undefined;
 }
 
-export function musePickerGroup(models: CustomModel[], published: Set<string>) {
-  const base = models.find(model => model.name === museName && musePickerEffort(model) === 'max');
-  if (!base || !published.has(museFamilyId + '-max')) return undefined;
-  return {
-    displayName: base.displayName.replace(/ \(max\)$/, ''),
-    defaultThinkingSuffix: 'max',
-    supportedThinkingLevels: Object.entries(museLevels)
-      .filter(([level]) => published.has(`${museFamilyId}-${level}`))
-      .map(([thinkingSuffix, thinkingDisplayName]) => ({ thinkingSuffix, thinkingDisplayName })),
-  };
-}
 const slugPart = (value: string) =>
   value
     .replace(/^models\//, '')
@@ -100,8 +59,6 @@ export const effortEntryId = (group: EffortGroup) => `${effortGroupKey(group)}-$
 const effortGroupIds = (models: CatalogIdentity[]) =>
   new Set(models.flatMap((item) => (item.effortGroup ? [effortGroupKey(item.effortGroup), effortEntryId(item.effortGroup)] : [])));
 export function catalogModelSlug(model: CatalogIdentity, models: CatalogIdentity[]): string {
-  const effort = musePickerEffort(model);
-  if (effort) return `${museFamilyId}-${effort}`;
   if (model.effortGroup) return effortEntryId(model.effortGroup);
   const legacy = legacyModelSlug(model);
   return models.filter((item) => !item.effortGroup && legacyModelSlug(item) === legacy).length === 1 &&
@@ -361,7 +318,7 @@ export function withEffortGroups(catalog: Record<string, unknown>, models: Catal
     const entry = (groups[effortGroupKey(group)] ??= { displayName: group.displayName, supportedThinkingLevels: [] });
     entry.supportedThinkingLevels.push({ thinkingSuffix: group.suffix, thinkingDisplayName: group.label });
   }
-  const order = Object.keys(EFFORT_THINKING_LEVEL);
+  const order: readonly string[] = EFFORT_SUFFIXES;
   for (const entry of Object.values(groups))
     entry.supportedThinkingLevels.sort((a, b) => order.indexOf(a.thinkingSuffix) - order.indexOf(b.thinkingSuffix));
   if (!Object.keys(groups).length) return catalog;

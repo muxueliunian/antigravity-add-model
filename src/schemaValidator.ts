@@ -10,7 +10,7 @@
  * responses before they reach the frontend, improving stability
  * and preventing cryptic UI errors.
  */
-import { effortGroupConflicts, type CatalogIdentity } from './proxy/modelCatalog';
+import { EFFORT_SUFFIXES, effortGroupConflicts, type CatalogIdentity } from './proxy/modelCatalog';
 
 import { PROVIDERS, workersAiAccountPath } from './providers';
 import { COMPACTION_TOKEN_RESERVE, NATIVE_DEFAULT_CHECKPOINT_THRESHOLD, detectModelCapabilities } from './proxy/modelUtils';
@@ -153,8 +153,8 @@ export function validateCustomModel(model: unknown): ValidationResult {
     const ok =
       g && typeof g === 'object' && typeof g.id === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(g.id) &&
       typeof g.displayName === 'string' && typeof g.label === 'string' &&
-      ['low', 'medium', 'high', 'xhigh'].includes(g.suffix as string);
-    if (!ok) return { valid: false, error: 'effortGroup needs a lowercase id, displayName, label and suffix low|medium|high|xhigh' };
+      (EFFORT_SUFFIXES as readonly unknown[]).includes(g.suffix);
+    if (!ok) return { valid: false, error: `effortGroup needs a lowercase id, displayName, label and suffix ${EFFORT_SUFFIXES.join('|')}` };
   }
   for (const field of ['reasoningEffort', 'compactionReasoningEffort']) {
     // 'max' is a valid provider effort (e.g. Meta Muse) for normal requests.

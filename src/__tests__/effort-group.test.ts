@@ -12,7 +12,7 @@ import { validateCustomModel, validateCustomModels } from '../schemaValidator';
 
 vi.mock('electron-log', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
-const levels: EffortGroup['suffix'][] = ['xhigh', 'low', 'high', 'medium'];
+const levels: EffortGroup['suffix'][] = ['xhigh', 'max', 'low', 'high', 'medium'];
 const model = (suffix: EffortGroup['suffix']) =>
   ({
     name: `models/mux-luna-${suffix}`,
@@ -31,10 +31,11 @@ describe('effort groups', () => {
     expect(models.map((item) => catalogModelSlug(item, models)).sort()).toEqual([
       'custom-mux-luna-high',
       'custom-mux-luna-low',
+      'custom-mux-luna-max',
       'custom-mux-luna-medium',
       'custom-mux-luna-xhigh',
     ]);
-    expect(fallbackModelDisplayName(models[1])).toBe('Luna (low)');
+    expect(fallbackModelDisplayName(model('low'))).toBe('Luna (low)');
   });
 
   it('declares one grouped row with ordered levels, keeping native groups', () => {
@@ -43,7 +44,7 @@ describe('effort groups', () => {
     expect(Object.keys(result.groupedModels)).toEqual(['native', 'custom-mux-luna']);
     expect(
       result.groupedModels['custom-mux-luna'].supportedThinkingLevels.map((level) => level.thinkingSuffix),
-    ).toEqual(['low', 'medium', 'high', 'xhigh']);
+    ).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
   });
 
   it('leaves the catalog untouched without groups and rejects a bad group', () => {
@@ -51,6 +52,19 @@ describe('effort groups', () => {
     expect(withEffortGroups(plain, [{ name: 'models/x' } as CustomModel])).toBe(plain);
     const bad = { ...model('low'), effortGroup: { id: 'Bad Id', displayName: 'x', label: 'x', suffix: 'low' } };
     expect(validateCustomModel(bad as never).valid).toBe(false);
+  });
+
+  it('accepts every known suffix and rejects an unknown one', () => {
+    const saved = (suffix: string) => ({
+      ...model(suffix as EffortGroup['suffix']),
+      provider: 'openai',
+      apiUrl: 'http://x',
+    });
+    for (const suffix of levels) expect(validateCustomModel(saved(suffix))).toEqual({ valid: true });
+    expect(validateCustomModel(saved('ultra'))).toEqual({
+      valid: false,
+      error: 'effortGroup needs a lowercase id, displayName, label and suffix low|medium|high|xhigh|max',
+    });
   });
 
   it('never reuses a native ID, even when the group id matches one', () => {
